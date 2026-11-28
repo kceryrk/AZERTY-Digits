@@ -179,16 +179,27 @@ public:
             : L"No AZERTY Digits keyboard layout is currently installed.";
     }
 
-    static const wchar_t* msgUpToDate() {
+    static std::wstring msgUpToDate(const std::wstring& currentTag) {
         return isFR()
-            ? L"Vous utilisez d\u00E9j\u00E0 la derni\u00E8re version (v1.3.0)."
-            : L"You are already using the latest version (v1.3.0).";
+            ? (L"Vous utilisez d\u00E9j\u00E0 la derni\u00E8re version (" + currentTag + L").")
+            : (L"You are already using the latest version (" + currentTag + L").");
     }
 
-    static std::wstring msgUpdateAvailable(const std::wstring& latest) {
+    static std::wstring msgUpdateAvailable(const std::wstring& latest, bool canSelfUpdate) {
+        if (canSelfUpdate) {
+            return isFR()
+                ? (L"Une nouvelle version (" + latest + L") est disponible !\n\nVoulez-vous t\u00E9l\u00E9charger et relancer automatiquement l'installateur mis \u00E0 jour ?")
+                : (L"A new version (" + latest + L") is available!\n\nDownload and automatically relaunch the updated installer now?");
+        }
         return isFR()
             ? (L"Une nouvelle version (" + latest + L") est disponible sur GitHub !\nVoulez-vous ouvrir la page de t\u00E9l\u00E9chargement ?")
             : (L"A new version (" + latest + L") is available on GitHub!\nWould you like to open the download page?");
+    }
+
+    static const wchar_t* msgUpdateDownloadFailed() {
+        return isFR()
+            ? L"Le t\u00E9l\u00E9chargement automatique a \u00E9chou\u00E9. Ouverture de la page GitHub dans le navigateur..."
+            : L"Automatic download failed. Opening the GitHub release page in your browser...";
     }
 
     static const wchar_t* msgUpdateCheckFailed() {

@@ -302,19 +302,30 @@ void DoUninstallAction(AppState& app) {
 }
 
 void DoCheckUpdatesAction(AppState& app) {
-    std::wstring latestTag, htmlUrl, err;
-    bool isNewer = false;
-    if (!CheckForUpdates(latestTag, htmlUrl, isNewer, err)) {
+    UpdateInfo info;
+    std::wstring err;
+    if (!CheckForUpdates(info, err)) {
         MessageBoxW(app.hwnd, L10n::msgUpdateCheckFailed(), L10n::windowTitle(), MB_OK | MB_ICONWARNING);
         return;
     }
-    if (!isNewer) {
-        MessageBoxW(app.hwnd, L10n::msgUpToDate(), L10n::windowTitle(), MB_OK | MB_ICONINFORMATION);
+    std::wstring currentDisplay = std::wstring(L"v") + AZERTY_TAG_WSTR;
+    if (!info.isNewer) {
+        std::wstring msg = L10n::msgUpToDate(currentDisplay);
+        MessageBoxW(app.hwnd, msg.c_str(), L10n::windowTitle(), MB_OK | MB_ICONINFORMATION);
         return;
     }
-    std::wstring prompt = L10n::msgUpdateAvailable(latestTag);
+    bool canSelf = !info.assetDownloadUrl.empty();
+    std::wstring prompt = L10n::msgUpdateAvailable(info.latestTag, canSelf);
     if (MessageBoxW(app.hwnd, prompt.c_str(), L10n::windowTitle(), MB_YESNO | MB_ICONINFORMATION) == IDYES) {
-        OpenUrl(htmlUrl.c_str());
+        if (canSelf) {
+            std::wstring dlErr;
+            if (DownloadAndSelfUpdate(info.assetDownloadUrl, dlErr)) {
+                DestroyWindow(app.hwnd);
+                return;
+            }
+            MessageBoxW(app.hwnd, L10n::msgUpdateDownloadFailed(), L10n::windowTitle(), MB_OK | MB_ICONWARNING);
+        }
+        OpenUrl(info.htmlUrl.c_str());
     }
 }
 
@@ -340,8 +351,8 @@ void CreateChildControls(AppState& app) {
                                      app.hwnd, nullptr, app.hInst, nullptr);
     SendMessageW(app.lblHeading, WM_SETFONT, reinterpret_cast<WPARAM>(app.fontTitle), TRUE);
 
-    app.lblVersion = CreateWindowExW(0, L"STATIC", L"v" AZERTY_VERSION_WSTR, WS_CHILD | WS_VISIBLE,
-                                     margin + S(app, 185), y + S(app, 8), S(app, 80), S(app, 20),
+    app.lblVersion = CreateWindowExW(0, L"STATIC", L"v" AZERTY_TAG_WSTR, WS_CHILD | WS_VISIBLE,
+                                     margin + S(app, 185), y + S(app, 8), S(app, 140), S(app, 20),
                                      app.hwnd, nullptr, app.hInst, nullptr);
     SendMessageW(app.lblVersion, WM_SETFONT, reinterpret_cast<WPARAM>(app.fontSmall), TRUE);
 

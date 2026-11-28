@@ -405,10 +405,21 @@ function Show-Status {
 function Check-Update {
     try {
         $headers = @{ "User-Agent" = "AZERTY-Digits-Windows/$Version"; "Accept" = "application/vnd.github+json" }
-        $rel = Invoke-RestMethod -Uri "https://api.github.com/repos/kceryrk/AZERTY-Digits/releases/latest" -Headers $headers -TimeoutSec 10
-        $latest = $rel.tag_name.TrimStart("v", "V")
-        if ([Version]$latest -gt [Version]$Version) {
-            Write-Host "Update available: v$latest (current: v$Version) -> $($rel.html_url)" -ForegroundColor Yellow
+        $rels = Invoke-RestMethod -Uri "https://api.github.com/repos/kceryrk/AZERTY-Digits/releases?per_page=20" -Headers $headers -TimeoutSec 10
+        $isCurrentPre = $Version.Contains("-")
+        $valid = @($rels | Where-Object {
+            (-not $_.draft) -and
+            ($isCurrentPre -or (-not $_.prerelease)) -and
+            (@($_.assets | Where-Object { $_.name -like "AZERTY-Digits-Installer*.exe" }).Count -gt 0)
+        })
+        if ($valid.Count -eq 0) {
+            Write-Host "AZERTY Digits is up to date (v$Version)." -ForegroundColor Green
+            return
+        }
+        $latest = $valid[0]
+        $latestTag = $latest.tag_name.TrimStart("v", "V")
+        if ($latestTag -ne $Version) {
+            Write-Host "Update available: v$latestTag (current: v$Version) -> $($latest.html_url)" -ForegroundColor Yellow
         } else {
             Write-Host "AZERTY Digits is up to date (v$Version)." -ForegroundColor Green
         }

@@ -57,10 +57,19 @@ void ActivateLayoutInSession(const std::wstring& oldKlid,
                              const std::wstring& newKlid,
                              bool activateNew);
 
-bool CheckForUpdates(std::wstring& outLatestTag,
-                     std::wstring& outHtmlUrl,
-                     bool& outIsNewer,
+struct UpdateInfo {
+    std::wstring latestTag;
+    std::wstring htmlUrl;
+    std::wstring assetDownloadUrl;
+    bool         isPrerelease = false;
+    bool         isNewer      = false;
+};
+
+bool CheckForUpdates(UpdateInfo& outInfo,
                      std::wstring& outError);
+
+bool DownloadAndSelfUpdate(const std::wstring& downloadUrl,
+                           std::wstring& outError);
 
 void OpenKeyboardSettings();
 void OpenUrl(const wchar_t* url);

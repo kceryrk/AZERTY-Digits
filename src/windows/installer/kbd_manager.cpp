@@ -753,23 +753,48 @@ bool UninstallLayouts(std::wstring& outMessage, bool& outNeedsReboot) {
     return true;
 }
 
-static bool ParseSemVer(const std::string& s, int& maj, int& min, int& pat) {
-    size_t start = (!s.empty() && (s[0] == 'v' || s[0] == 'V')) ? 1 : 0;
-    maj = min = pat = 0;
-    return sscanf(s.c_str() + start, "%d.%d.%d", &maj, &min, &pat) >= 2;
+struct SemVer {
+    int         maj = 0;
+    int         min = 0;
+    int         pat = 0;
+    bool        isPre = false;
+    std::string preName;
+    int         preNum = 0;
+};
+
+static bool ParseSemVer(const std::string& raw, SemVer& out) {
+    size_t i = (!raw.empty() && (raw[0] == 'v' || raw[0] == 'V')) ? 1 : 0;
+    std::string s = raw.substr(i);
+    size_t dash = s.find('-');
+    std::string core = (dash == std::string::npos) ? s : s.substr(0, dash);
+    out = SemVer();
+    if (sscanf(core.c_str(), "%d.%d.%d", &out.maj, &out.min, &out.pat) < 2)
+        return false;
+    if (dash != std::string::npos && dash + 1 < s.size()) {
+        out.isPre = true;
+        std::string pre = s.substr(dash + 1);
+        size_t dot = pre.rfind('.');
+        if (dot != std::string::npos && dot + 1 < pre.size()) {
+            out.preName = pre.substr(0, dot);
+            out.preNum  = atoi(pre.substr(dot + 1).c_str());
+        } else {
+            out.preName = pre;
+            out.preNum  = 0;
+        }
+    }
+    return true;
 }
 
-static std::string ExtractJsonString(const std::string& json, const char* key) {
-    std::string pattern = std::string("\"") + key + "\"";
-    size_t pos = json.find(pattern);
-    if (pos == std::string::npos) return "";
-    pos = json.find(':', pos + pattern.size());
-    if (pos == std::string::npos) return "";
-    pos = json.find('"', pos + 1);
-    if (pos == std::string::npos) return "";
-    size_t end = json.find('"', pos + 1);
-    if (end == std::string::npos) return "";
-    return json.substr(pos + 1, end - pos - 1);
+/* Returns >0 if a > b, <0 if a < b, 0 if equal (SemVer 2.0: stable > prerelease) */
+static int CompareSemVer(const SemVer& a, const SemVer& b) {
+    if (a.maj != b.maj) return (a.maj > b.maj) ? 1 : -1;
+    if (a.min != b.min) return (a.min > b.min) ? 1 : -1;
+    if (a.pat != b.pat) return (a.pat > b.pat) ? 1 : -1;
+    if (a.isPre != b.isPre) return a.isPre ? -1 : 1; /* stable > pre-release */
+    if (!a.isPre) return 0;
+    if (a.preName != b.preName) return (a.preName > b.preName) ? 1 : -1;
+    if (a.preNum != b.preNum) return (a.preNum > b.preNum) ? 1 : -1;
+    return 0;
 }
 
 static std::wstring Utf8ToWide(const std::string& s) {
@@ -781,91 +806,319 @@ static std::wstring Utf8ToWide(const std::string& s) {
     return w;
 }
 
-bool CheckForUpdates(std::wstring& outLatestTag, std::wstring& outHtmlUrl,
-                     bool& outIsNewer, std::wstring& outError) {
-    outIsNewer = false;
-    HINTERNET hSession = WinHttpOpen(L"AZERTY-Digits-Windows/1.3.0",
+/* Split a JSON array of objects into top-level "{ ... }" substrings */
+static std::vector<std::string> SplitJsonTopLevelObjects(const std::string& json) {
+    std::vector<std::string> objs;
+    bool inStr = false;
+    bool esc   = false;
+    int  depth = 0;
+    size_t start = std::string::npos;
+
+    for (size_t i = 0; i < json.size(); ++i) {
+        char c = json[i];
+        if (inStr) {
+            if (esc) { esc = false; }
+            else if (c == '\\') { esc = true; }
+            else if (c == '"') { inStr = false; }
+            continue;
+        }
+        if (c == '"') { inStr = true; continue; }
+        if (c == '{') {
+            if (depth == 0) start = i;
+            depth++;
+        } else if (c == '}') {
+            depth--;
+            if (depth == 0 && start != std::string::npos) {
+                objs.push_back(json.substr(start, i - start + 1));
+                start = std::string::npos;
+            }
+        }
+    }
+    return objs;
+}
+
+static std::string ExtractJsonFieldString(const std::string& obj, const char* key) {
+    std::string pat = std::string("\"") + key + "\"";
+    bool inStr = false, esc = false;
+    int depth = 0;
+    for (size_t i = 0; i < obj.size(); ++i) {
+        char c = obj[i];
+        if (inStr) {
+            if (esc) esc = false;
+            else if (c == '\\') esc = true;
+            else if (c == '"') inStr = false;
+            continue;
+        }
+        if (c == '{' || c == '[') { depth++; continue; }
+        if (c == '}' || c == ']') { depth--; continue; }
+        if (c == '"') {
+            if (depth == 1 && obj.compare(i, pat.size(), pat) == 0) {
+                size_t p = obj.find(':', i + pat.size());
+                if (p == std::string::npos) return "";
+                p = obj.find('"', p + 1);
+                if (p == std::string::npos) return "";
+                size_t e = p + 1;
+                while (e < obj.size() && obj[e] != '"') {
+                    if (obj[e] == '\\' && e + 1 < obj.size()) e += 2;
+                    else e++;
+                }
+                return obj.substr(p + 1, e - p - 1);
+            }
+            inStr = true;
+        }
+    }
+    return "";
+}
+
+static bool ExtractJsonFieldBool(const std::string& obj, const char* key) {
+    std::string pat = std::string("\"") + key + "\"";
+    bool inStr = false, esc = false;
+    int depth = 0;
+    for (size_t i = 0; i < obj.size(); ++i) {
+        char c = obj[i];
+        if (inStr) {
+            if (esc) esc = false;
+            else if (c == '\\') esc = true;
+            else if (c == '"') inStr = false;
+            continue;
+        }
+        if (c == '{' || c == '[') { depth++; continue; }
+        if (c == '}' || c == ']') { depth--; continue; }
+        if (c == '"') {
+            if (depth == 1 && obj.compare(i, pat.size(), pat) == 0) {
+                size_t p = obj.find(':', i + pat.size());
+                if (p == std::string::npos) return false;
+                while (++p < obj.size() && (obj[p] == ' ' || obj[p] == '\t')) {}
+                return obj.compare(p, 4, "true") == 0;
+            }
+            inStr = true;
+        }
+    }
+    return false;
+}
+
+static std::string ExtractAssetDownloadUrl(const std::string& relObj, const char* assetName) {
+    size_t assetsPos = relObj.find("\"assets\"");
+    if (assetsPos == std::string::npos) return "";
+    size_t arrStart = relObj.find('[', assetsPos);
+    if (arrStart == std::string::npos) return "";
+    auto assets = SplitJsonTopLevelObjects(relObj.substr(arrStart));
+    for (const auto& a : assets) {
+        std::string name = ExtractJsonFieldString(a, "name");
+        if (name == assetName) {
+            return ExtractJsonFieldString(a, "browser_download_url");
+        }
+    }
+    return "";
+}
+
+static bool HttpGetToString(const std::wstring& fullUrl, std::string& outBody,
+                            size_t maxBytes, std::wstring& outErr) {
+    URL_COMPONENTSW uc = {};
+    uc.dwStructSize = sizeof(uc);
+    wchar_t host[256] = {};
+    wchar_t path[2048] = {};
+    uc.lpszHostName     = host;
+    uc.dwHostNameLength = 256;
+    uc.lpszUrlPath      = path;
+    uc.dwUrlPathLength  = 2048;
+
+    if (!WinHttpCrackUrl(fullUrl.c_str(), 0, 0, &uc)) {
+        outErr = L"Invalid URL";
+        return false;
+    }
+
+    HINTERNET hSession = WinHttpOpen(L"AZERTY-Digits-Windows/" AZERTY_TAG_WSTR,
                                      WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-    if (!hSession) {
-        outError = L"WinHttpOpen failed";
-        return false;
-    }
+    if (!hSession) { outErr = L"WinHttpOpen failed"; return false; }
 
-    HINTERNET hConnect = WinHttpConnect(hSession, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
-    if (!hConnect) {
-        WinHttpCloseHandle(hSession);
-        outError = L"WinHttpConnect failed";
-        return false;
-    }
+    HINTERNET hConnect = WinHttpConnect(hSession, host, uc.nPort, 0);
+    if (!hConnect) { WinHttpCloseHandle(hSession); outErr = L"WinHttpConnect failed"; return false; }
 
-    HINTERNET hRequest = WinHttpOpenRequest(hConnect, L"GET",
-                                            L"/repos/kceryrk/AZERTY-Digits/releases/latest",
-                                            nullptr, WINHTTP_NO_REFERER,
-                                            WINHTTP_DEFAULT_ACCEPT_TYPES, WINHTTP_FLAG_SECURE);
-    if (!hRequest) {
+    DWORD flags = (uc.nScheme == INTERNET_SCHEME_HTTPS) ? WINHTTP_FLAG_SECURE : 0;
+    HINTERNET hReq = WinHttpOpenRequest(hConnect, L"GET", path, nullptr, WINHTTP_NO_REFERER,
+                                        WINHTTP_DEFAULT_ACCEPT_TYPES, flags);
+    if (!hReq) {
         WinHttpCloseHandle(hConnect);
         WinHttpCloseHandle(hSession);
-        outError = L"WinHttpOpenRequest failed";
+        outErr = L"WinHttpOpenRequest failed";
         return false;
     }
 
-    BOOL ok = WinHttpSendRequest(hRequest,
+    DWORD redir = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    WinHttpSetOption(hReq, WINHTTP_OPTION_REDIRECT_POLICY, &redir, sizeof(redir));
+
+    BOOL ok = WinHttpSendRequest(hReq,
                                  L"Accept: application/vnd.github+json\r\n", static_cast<DWORD>(-1),
                                  WINHTTP_NO_REQUEST_DATA, 0, 0, 0);
-    if (ok) ok = WinHttpReceiveResponse(hRequest, nullptr);
+    if (ok) ok = WinHttpReceiveResponse(hReq, nullptr);
 
-    std::string body;
+    outBody.clear();
     if (ok) {
         DWORD status = 0;
         DWORD statusSz = sizeof(status);
-        WinHttpQueryHeaders(hRequest, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+        WinHttpQueryHeaders(hReq, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                             WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSz, WINHTTP_NO_HEADER_INDEX);
         if (status != 200) {
             ok = FALSE;
-            outError = L"GitHub API returned HTTP " + std::to_wstring(status);
+            outErr = L"HTTP " + std::to_wstring(status);
         } else {
             DWORD avail = 0;
-            while (WinHttpQueryDataAvailable(hRequest, &avail) && avail > 0) {
+            while (WinHttpQueryDataAvailable(hReq, &avail) && avail > 0) {
                 std::string chunk(avail, '\0');
                 DWORD read = 0;
-                if (WinHttpReadData(hRequest, &chunk[0], avail, &read) && read > 0) {
-                    body.append(chunk.data(), read);
-                    if (body.size() > 256 * 1024) break;
+                if (WinHttpReadData(hReq, &chunk[0], avail, &read) && read > 0) {
+                    outBody.append(chunk.data(), read);
+                    if (outBody.size() > maxBytes) {
+                        ok = FALSE;
+                        outErr = L"Response exceeded size limit";
+                        break;
+                    }
                 } else {
                     break;
                 }
             }
         }
     } else {
-        outError = FormatWinError(GetLastError());
+        outErr = FormatWinError(GetLastError());
     }
 
-    WinHttpCloseHandle(hRequest);
+    WinHttpCloseHandle(hReq);
     WinHttpCloseHandle(hConnect);
     WinHttpCloseHandle(hSession);
+    return ok && !outBody.empty();
+}
 
-    if (!ok || body.empty()) return false;
+bool CheckForUpdates(UpdateInfo& outInfo, std::wstring& outError) {
+    outInfo = UpdateInfo();
 
-    std::string tag = ExtractJsonString(body, "tag_name");
-    std::string url = ExtractJsonString(body, "html_url");
-    if (tag.empty()) {
-        outError = L"Invalid release response from GitHub.";
+    std::string body;
+    if (!HttpGetToString(L"https://api.github.com/repos/kceryrk/AZERTY-Digits/releases?per_page=20",
+                         body, 512 * 1024, outError)) {
         return false;
     }
-    if (url.empty()) url = "https://github.com/kceryrk/AZERTY-Digits/releases/latest";
 
-    outLatestTag = Utf8ToWide(tag);
-    outHtmlUrl   = Utf8ToWide(url);
+    SemVer currentVer;
+    ParseSemVer(AZERTY_TAG_STR, currentVer);
+    const bool includePrereleases = currentVer.isPre;
 
-    int rMaj = 0, rMin = 0, rPat = 0;
-    if (ParseSemVer(tag, rMaj, rMin, rPat)) {
-        if (rMaj > AZERTY_VERSION_MAJOR ||
-            (rMaj == AZERTY_VERSION_MAJOR && rMin > AZERTY_VERSION_MINOR) ||
-            (rMaj == AZERTY_VERSION_MAJOR && rMin == AZERTY_VERSION_MINOR && rPat > AZERTY_VERSION_PATCH)) {
-            outIsNewer = true;
+#if defined(_M_ARM64) || defined(__aarch64__)
+    const char* wantedAsset = "AZERTY-Digits-Installer-arm64.exe";
+#else
+    const char* wantedAsset = "AZERTY-Digits-Installer.exe";
+#endif
+
+    auto releases = SplitJsonTopLevelObjects(body);
+    SemVer bestVer = currentVer;
+    bool foundAny  = false;
+
+    for (const auto& rel : releases) {
+        if (ExtractJsonFieldBool(rel, "draft")) continue;
+        bool isPre = ExtractJsonFieldBool(rel, "prerelease");
+        if (isPre && !includePrereleases) continue;
+
+        std::string tag = ExtractJsonFieldString(rel, "tag_name");
+        SemVer rv;
+        if (!ParseSemVer(tag, rv)) continue;
+
+        /* Only consider releases that actually ship a Windows installer asset (or any stable release as fallback) */
+        std::string assetUrl = ExtractAssetDownloadUrl(rel, wantedAsset);
+        if (assetUrl.empty() && isPre) continue;
+
+        if (!foundAny || CompareSemVer(rv, bestVer) > 0) {
+            if (CompareSemVer(rv, currentVer) > 0) {
+                bestVer = rv;
+                foundAny = true;
+                outInfo.latestTag        = Utf8ToWide(tag);
+                outInfo.htmlUrl          = Utf8ToWide(ExtractJsonFieldString(rel, "html_url"));
+                outInfo.assetDownloadUrl = Utf8ToWide(assetUrl);
+                outInfo.isPrerelease     = isPre;
+                outInfo.isNewer          = true;
+            }
         }
     }
+
+    if (outInfo.htmlUrl.empty()) {
+        outInfo.htmlUrl = L"https://github.com/kceryrk/AZERTY-Digits/releases";
+    }
+    return true;
+}
+
+bool DownloadAndSelfUpdate(const std::wstring& downloadUrl, std::wstring& outError) {
+    if (downloadUrl.empty()) {
+        outError = L"No direct installer download URL available.";
+        return false;
+    }
+
+    std::string exeBytes;
+    if (!HttpGetToString(downloadUrl, exeBytes, 20 * 1024 * 1024, outError)) {
+        return false;
+    }
+    if (exeBytes.size() < 32 * 1024 || exeBytes[0] != 'M' || exeBytes[1] != 'Z') {
+        outError = L"Downloaded file is not a valid Windows executable.";
+        return false;
+    }
+
+    wchar_t curExe[MAX_PATH] = {};
+    if (GetModuleFileNameW(nullptr, curExe, MAX_PATH) == 0) {
+        outError = L"Failed to get current executable path.";
+        return false;
+    }
+
+    std::wstring tmpDir = GetTempDirPath();
+    std::wstring newExe = tmpDir + L"\\AZERTY-Digits-Installer-new.exe";
+    HANDLE hFile = CreateFileW(newExe.c_str(), GENERIC_WRITE, 0, nullptr,
+                               CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hFile == INVALID_HANDLE_VALUE) {
+        outError = L"Failed to create temp installer file: " + FormatWinError(GetLastError());
+        return false;
+    }
+    DWORD written = 0;
+    BOOL ok = WriteFile(hFile, exeBytes.data(), static_cast<DWORD>(exeBytes.size()), &written, nullptr);
+    CloseHandle(hFile);
+    if (!ok || written != exeBytes.size()) {
+        DeleteFileW(newExe.c_str());
+        outError = L"Failed writing updated installer.";
+        return false;
+    }
+
+    /* Write a tiny batch helper that waits for this process to exit, swaps the .exe, and relaunches */
+    std::wstring batPath = tmpDir + L"\\azerty_self_update.cmd";
+    DWORD pid = GetCurrentProcessId();
+    std::wstring bat =
+        L"@echo off\r\n"
+        L":wait\r\n"
+        L"tasklist /FI \"PID eq " + std::to_wstring(pid) + L"\" 2>NUL | find \"" + std::to_wstring(pid) + L"\" >NUL\r\n"
+        L"if not errorlevel 1 (\r\n"
+        L"  ping -n 2 127.0.0.1 >NUL\r\n"
+        L"  goto wait\r\n"
+        L")\r\n"
+        L"move /Y \"" + newExe + L"\" \"" + std::wstring(curExe) + L"\" >NUL 2>&1\r\n"
+        L"if errorlevel 1 (\r\n"
+        L"  start \"\" \"" + newExe + L"\"\r\n"
+        L") else (\r\n"
+        L"  start \"\" \"" + std::wstring(curExe) + L"\"\r\n"
+        L")\r\n"
+        L"del \"%~f0\"\r\n";
+
+    /* Write UTF-8/ANSI batch file */
+    int mbLen = WideCharToMultiByte(CP_ACP, 0, bat.c_str(), static_cast<int>(bat.size()), nullptr, 0, nullptr, nullptr);
+    std::string batAnsi(mbLen, '\0');
+    WideCharToMultiByte(CP_ACP, 0, bat.c_str(), static_cast<int>(bat.size()), &batAnsi[0], mbLen, nullptr, nullptr);
+
+    HANDLE hBat = CreateFileW(batPath.c_str(), GENERIC_WRITE, 0, nullptr,
+                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (hBat == INVALID_HANDLE_VALUE) {
+        /* Fallback: just launch the downloaded exe directly */
+        ShellExecuteW(nullptr, L"open", newExe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        return true;
+    }
+    WriteFile(hBat, batAnsi.data(), static_cast<DWORD>(batAnsi.size()), &written, nullptr);
+    CloseHandle(hBat);
+
+    std::wstring cmdArgs = L"/C \"" + batPath + L"\"";
+    ShellExecuteW(nullptr, L"open", L"cmd.exe", cmdArgs.c_str(), nullptr, SW_HIDE);
     return true;
 }
 

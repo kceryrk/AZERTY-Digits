@@ -7,6 +7,22 @@
 #define AZERTY_VERSION_STR   "1.3.0"
 #define AZERTY_VERSION_WSTR  L"1.3.0"
 
+#if defined(__has_include)
+  #if __has_include("version_tag.h")
+    #include "version_tag.h"
+  #endif
+#endif
+
+#ifndef AZERTY_TAG_STR
+#define AZERTY_TAG_STR       AZERTY_VERSION_STR
+#endif
+
+#define AZERTY_WIDEN2(x)     L##x
+#define AZERTY_WIDEN(x)      AZERTY_WIDEN2(x)
+#ifndef AZERTY_TAG_WSTR
+#define AZERTY_TAG_WSTR      AZERTY_WIDEN(AZERTY_TAG_STR)
+#endif
+
 #define IDI_APP_ICON         101
 
 /* Embedded native-architecture keyboard layout DLL resources */

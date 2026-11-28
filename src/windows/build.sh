@@ -69,7 +69,15 @@ echo "Compiling Windows GUI Installer (x64, standalone with embedded DLLs)..."
     -DEMBED_WOW64_DLLS \
     "$INST_DIR/installer.rc" -O coff -o "$BUILD_DIR/obj/installer.res.o"
 
+RAW_TAG="${GITHUB_REF_NAME:-$(git -C "$ROOT_DIR" describe --tags --exact-match 2>/dev/null || true)}"
+CLEAN_TAG="1.3.0"
+if [[ "$RAW_TAG" == v* ]]; then
+    CLEAN_TAG="${RAW_TAG#v}"
+fi
+printf '#define AZERTY_TAG_STR "%s"\n' "$CLEAN_TAG" > "$BUILD_DIR/obj/version_tag.h"
+
 "$CXX64" -O2 -std=c++17 -Wall -Wextra -municode -DUNICODE -D_UNICODE -DWINVER=0x0A00 -D_WIN32_WINNT=0x0A00 \
+    -I"$BUILD_DIR/obj" \
     -mwindows -static -static-libgcc -static-libstdc++ -s \
     "$INST_DIR/main.cpp" \
     "$INST_DIR/kbd_manager.cpp" \
