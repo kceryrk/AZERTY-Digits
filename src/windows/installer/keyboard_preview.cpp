@@ -1,5 +1,6 @@
 #include "keyboard_preview.h"
 
+#include <objidl.h>
 #include <gdiplus.h>
 #include <vector>
 

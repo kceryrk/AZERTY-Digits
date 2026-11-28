@@ -112,7 +112,7 @@ function Build-Installer {
 
     $cmds = @(
         "rc /nologo /I`"$InstDir`" $rcDefs /fo`"$resFile`" `"$rcFile`"",
-        "cl /nologo /O2 /MT /std:c++17 /EHsc /W3 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /I`"$InstDir`" $srcs `"$resFile`" /Fe`"$exeFile`" /Fo`"$objDir\\`" /link /SUBSYSTEM:WINDOWS /MANIFEST:NO $libs"
+        "cl /nologo /O2 /MT /std:c++17 /EHsc /W3 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /I`"$InstDir`" $srcs `"$resFile`" /Fe`"$exeFile`" /Fo`"$objDir\\`" /link /SUBSYSTEM:WINDOWS /MANIFEST:NO $libs"
     )
 
     Write-Host "=== Building Windows GUI Installer ($OutSubdir) ===" -ForegroundColor Cyan
