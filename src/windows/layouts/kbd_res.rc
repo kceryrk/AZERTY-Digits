@@ -1,0 +1,75 @@
+#include <winver.h>
+
+#ifndef LAYOUT_ID
+#define LAYOUT_ID 1
+#endif
+
+#if LAYOUT_ID == 1
+  #define LAYOUT_TEXT "AZERTY Digits (France)"
+  #define LAYOUT_FILE "kbdazfr.dll"
+  #define LAYOUT_LANG "040c"
+#elif LAYOUT_ID == 2
+  #define LAYOUT_TEXT "AZERTY Digits (France, deg)"
+  #define LAYOUT_FILE "kbdazfrd.dll"
+  #define LAYOUT_LANG "040c"
+#elif LAYOUT_ID == 3
+  #define LAYOUT_TEXT "AZERTY Digits (Belgium)"
+  #define LAYOUT_FILE "kbdazbe.dll"
+  #define LAYOUT_LANG "080c"
+#elif LAYOUT_ID == 4
+  #define LAYOUT_TEXT "AZERTY Digits (Belgium, deg)"
+  #define LAYOUT_FILE "kbdazbed.dll"
+  #define LAYOUT_LANG "080c"
+#elif LAYOUT_ID == 5
+  #define LAYOUT_TEXT "AZERTY Digits (Belgium, _)"
+  #define LAYOUT_FILE "kbdazbeu.dll"
+  #define LAYOUT_LANG "080c"
+#elif LAYOUT_ID == 6
+  #define LAYOUT_TEXT "AZERTY Digits (Belgium, deg/_)"
+  #define LAYOUT_FILE "kbdazbedu.dll"
+  #define LAYOUT_LANG "080c"
+#else
+  #error "Unknown LAYOUT_ID"
+#endif
+
+#define AZERTY_VER_MAJOR 1
+#define AZERTY_VER_MINOR 2
+#define AZERTY_VER_PATCH 0
+#define AZERTY_VER_STR   "1.2.0.0"
+
+STRINGTABLE
+BEGIN
+    1000 LAYOUT_TEXT
+    1001 "AZERTY-Digits"
+    1002 LAYOUT_LANG
+    1003 AZERTY_VER_STR
+END
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     AZERTY_VER_MAJOR,AZERTY_VER_MINOR,AZERTY_VER_PATCH,0
+PRODUCTVERSION  AZERTY_VER_MAJOR,AZERTY_VER_MINOR,AZERTY_VER_PATCH,0
+FILEFLAGSMASK   0x3fL
+FILEFLAGS       0x0L
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_DLL
+FILESUBTYPE     VFT2_DRV_KEYBOARD
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "AZERTY-Digits"
+            VALUE "FileDescription",  LAYOUT_TEXT
+            VALUE "FileVersion",      AZERTY_VER_STR
+            VALUE "InternalName",     LAYOUT_FILE
+            VALUE "LegalCopyright",   "MIT License - AZERTY-Digits"
+            VALUE "OriginalFilename", LAYOUT_FILE
+            VALUE "ProductName",      "AZERTY-Digits for Windows"
+            VALUE "ProductVersion",   AZERTY_VER_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

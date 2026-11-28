@@ -1,0 +1,219 @@
+#ifndef AZERTY_INSTALLER_LOCALIZATION_H
+#define AZERTY_INSTALLER_LOCALIZATION_H
+
+#include <windows.h>
+#include <string>
+
+enum class AppLang {
+    EN = 0,
+    FR = 1
+};
+
+class L10n {
+public:
+    static AppLang& current() {
+        static AppLang lang = detectInitial();
+        return lang;
+    }
+
+    static bool isFR() { return current() == AppLang::FR; }
+
+    static void setLang(AppLang lang) {
+        current() = lang;
+        HKEY hKey = nullptr;
+        if (RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\AZERTY-Digits", 0, nullptr,
+                            0, KEY_SET_VALUE, nullptr, &hKey, nullptr) == ERROR_SUCCESS) {
+            const wchar_t* val = (lang == AppLang::FR) ? L"fr" : L"en";
+            RegSetValueExW(hKey, L"Language", 0, REG_SZ,
+                           reinterpret_cast<const BYTE*>(val),
+                           static_cast<DWORD>((wcslen(val) + 1) * sizeof(wchar_t)));
+            RegCloseKey(hKey);
+        }
+    }
+
+    static const wchar_t* windowTitle() {
+        return isFR() ? L"Installateur AZERTY Digits — Windows" : L"AZERTY Digits Installer — Windows";
+    }
+
+    static const wchar_t* appHeading() {
+        return L"AZERTY Digits";
+    }
+
+    static const wchar_t* subtitle() {
+        return isFR()
+            ? L"Chiffres accessibles directement sur la rang\u00E9e sup\u00E9rieure sans Majuscule ni Verr. Maj. AltGr, accents morts et le reste de Windows restent inchang\u00E9s."
+            : L"Direct digits on the top row without Shift or Caps Lock. AltGr, dead keys, and the rest of the standard Windows AZERTY layout stay unchanged.";
+    }
+
+    static const wchar_t* langToggleTitle() {
+        return isFR() ? L"English" : L"Fran\u00E7ais";
+    }
+
+    static const wchar_t* variantLabel() {
+        return isFR() ? L"Disposition :" : L"Layout:";
+    }
+
+    static const wchar_t* variantFrenchPC() {
+        return isFR()
+            ? L"Fran\u00E7ais \u2013 PC (France, AZERTY standard)"
+            : L"French \u2013 PC (France, standard AZERTY)";
+    }
+
+    static const wchar_t* variantBelgianPC() {
+        return isFR()
+            ? L"Belge \u2013 PC (Belgique, AZERTY point)"
+            : L"Belgian \u2013 PC (Belgium, AZERTY period)";
+    }
+
+    static const wchar_t* previewLegend() {
+        return isFR()
+            ? L"Vert : chiffres directs sans Maj.  Haut-gauche : avec Maj.  Bas-droite : avec AltGr."
+            : L"Green: direct digits without Shift.  Top-left: with Shift.  Bottom-right: with AltGr.";
+    }
+
+    static const wchar_t* optionsTitle() {
+        return isFR() ? L"Options de la disposition" : L"Layout Options";
+    }
+
+    static const wchar_t* optDegree() {
+        return isFR()
+            ? L"Placer \u00B0 sans Maj sur la touche ) / \u00B0 (pour que ( et ) soient tous deux avec Maj)"
+            : L"Put \u00B0 on base layer of ) / \u00B0 key (so ( and ) share the Shift level)";
+    }
+
+    static const wchar_t* optUnderscore() {
+        return isFR()
+            ? L"Placer _ sans Maj sur la touche - / _ (Belge uniquement, Maj donne -)"
+            : L"Put _ on base layer of - / _ key (Belgian only, Shift gives -)";
+    }
+
+    static const wchar_t* optLockScreen() {
+        return isFR()
+            ? L"Activer sur l'\u00E9cran de verrouillage et d'ouverture de session (PIN / mot de passe)"
+            : L"Enable on Lock screen & Welcome screen (PIN / password without Shift)";
+    }
+
+    static const wchar_t* optActivateNow() {
+        return isFR()
+            ? L"Ajouter automatiquement la disposition \u00E0 votre liste de claviers (Win + Espace)"
+            : L"Automatically add the layout to your keyboard list (Win + Space)";
+    }
+
+    static const wchar_t* btnInstall() {
+        return isFR() ? L"Installer" : L"Install";
+    }
+
+    static const wchar_t* btnUpdate() {
+        return isFR() ? L"Mettre \u00E0 jour" : L"Update";
+    }
+
+    static const wchar_t* btnUninstall() {
+        return isFR() ? L"D\u00E9sinstaller" : L"Uninstall";
+    }
+
+    static const wchar_t* btnSettings() {
+        return isFR() ? L"R\u00E9glages Clavier" : L"Keyboard Settings";
+    }
+
+    static const wchar_t* btnCheckUpdates() {
+        return isFR() ? L"Mises \u00E0 jour" : L"Check Updates";
+    }
+
+    static const wchar_t* btnKofi() {
+        return isFR() ? L"Soutenir (Ko-fi)" : L"Support on Ko-fi";
+    }
+
+    static const wchar_t* footerHint() {
+        return isFR()
+            ? L"Astuce : Utilisez Win + Espace pour basculer instantan\u00E9ment vers AZERTY Digits. 100 % natif Windows (DLL clavier, 0 % CPU en arri\u00E8re-plan)."
+            : L"Tip: Press Win + Space to switch to AZERTY Digits immediately. 100% native Windows keyboard DLL (zero background process, zero CPU usage).";
+    }
+
+    static std::wstring statusNotInstalled() {
+        return isFR()
+            ? L"\u00C9tat : Non install\u00E9. S\u00E9lectionnez votre variante et cliquez sur Installer."
+            : L"Status: Not installed. Choose your variant and click Install.";
+    }
+
+    static std::wstring statusInstalled(const std::wstring& layoutText,
+                                        const std::wstring& version,
+                                        const std::wstring& klid,
+                                        bool lockScreen) {
+        if (isFR()) {
+            std::wstring s = L"\u00C9tat : Install\u00E9 \u2014 " + layoutText + L" (v" + version + L", KLID " + klid + L")";
+            if (lockScreen) s += L" \u2022 \u00C9cran de verrouillage actif";
+            return s;
+        }
+        std::wstring s = L"Status: Installed \u2014 " + layoutText + L" (v" + version + L", KLID " + klid + L")";
+        if (lockScreen) s += L" \u2022 Lock screen enabled";
+        return s;
+    }
+
+    static const wchar_t* msgRebootRecommended() {
+        return isFR()
+            ? L"La disposition a \u00E9t\u00E9 install\u00E9e, mais le fichier pr\u00E9c\u00E9dent \u00E9tait en cours d'utilisation. Fermez votre session ou red\u00E9marrez Windows pour finaliser le remplacement."
+            : L"The layout was installed, but the previous DLL was in use. Sign out or restart Windows to finish replacing it.";
+    }
+
+    static const wchar_t* msgInstallSuccess() {
+        return isFR()
+            ? L"AZERTY Digits a \u00E9t\u00E9 install\u00E9 avec succ\u00E8s ! Appuyez sur Win + Espace pour le s\u00E9lectionner."
+            : L"AZERTY Digits was installed successfully! Press Win + Space to switch to it.";
+    }
+
+    static const wchar_t* msgUninstallSuccess() {
+        return isFR()
+            ? L"AZERTY Digits a \u00E9t\u00E9 d\u00E9sinstall\u00E9 proprement."
+            : L"AZERTY Digits has been cleanly uninstalled.";
+    }
+
+    static const wchar_t* msgNothingToUninstall() {
+        return isFR()
+            ? L"Aucune disposition AZERTY Digits n'est actuellement install\u00E9e."
+            : L"No AZERTY Digits keyboard layout is currently installed.";
+    }
+
+    static const wchar_t* msgUpToDate() {
+        return isFR()
+            ? L"Vous utilisez d\u00E9j\u00E0 la derni\u00E8re version (v1.2.0)."
+            : L"You are already using the latest version (v1.2.0).";
+    }
+
+    static std::wstring msgUpdateAvailable(const std::wstring& latest) {
+        return isFR()
+            ? (L"Une nouvelle version (" + latest + L") est disponible sur GitHub !\nVoulez-vous ouvrir la page de t\u00E9l\u00E9chargement ?")
+            : (L"A new version (" + latest + L") is available on GitHub!\nWould you like to open the download page?");
+    }
+
+    static const wchar_t* msgUpdateCheckFailed() {
+        return isFR()
+            ? L"Impossible de v\u00E9rifier les mises \u00E0 jour sur GitHub. V\u00E9rifiez votre connexion Internet."
+            : L"Could not check GitHub for updates. Please verify your internet connection.";
+    }
+
+    static const wchar_t* msgElevationDenied() {
+        return isFR()
+            ? L"Autorisation administrateur annul\u00E9e. L'installation d'une disposition clavier Windows n\u00E9cessite les droits administrateur."
+            : L"Administrator elevation was cancelled. Installing a native Windows keyboard layout requires administrator privileges.";
+    }
+
+private:
+    static AppLang detectInitial() {
+        HKEY hKey = nullptr;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\AZERTY-Digits", 0, KEY_QUERY_VALUE, &hKey) == ERROR_SUCCESS) {
+            wchar_t buf[16] = {};
+            DWORD cb = sizeof(buf);
+            if (RegQueryValueExW(hKey, L"Language", nullptr, nullptr,
+                                 reinterpret_cast<LPBYTE>(buf), &cb) == ERROR_SUCCESS) {
+                RegCloseKey(hKey);
+                if (wcscmp(buf, L"fr") == 0) return AppLang::FR;
+                if (wcscmp(buf, L"en") == 0) return AppLang::EN;
+            }
+            RegCloseKey(hKey);
+        }
+        LANGID langId = GetUserDefaultUILanguage();
+        return (PRIMARYLANGID(langId) == LANG_FRENCH) ? AppLang::FR : AppLang::EN;
+    }
+};
+
+#endif /* AZERTY_INSTALLER_LOCALIZATION_H */
