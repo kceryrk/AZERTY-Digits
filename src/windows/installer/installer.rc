@@ -1,0 +1,72 @@
+#include <winver.h>
+#include "resource.h"
+
+#ifndef RT_MANIFEST
+#define RT_MANIFEST 24
+#endif
+
+IDI_APP_ICON ICON "app.ico"
+1 RT_MANIFEST "app.manifest"
+
+/* Embedded native-architecture keyboard layout DLLs (built before installer.rc) */
+#ifdef EMBED_DLLS
+  #if defined(ARCH_ARM64)
+    IDR_DLL_FR           RCDATA "../build/arm64/kbdazfr.dll"
+    IDR_DLL_FR_DEG       RCDATA "../build/arm64/kbdazfrd.dll"
+    IDR_DLL_FR_PLUS      RCDATA "../build/arm64/kbdazfrp.dll"
+    IDR_DLL_FR_DEG_PLUS  RCDATA "../build/arm64/kbdazfrdp.dll"
+    IDR_DLL_BE           RCDATA "../build/arm64/kbdazbe.dll"
+    IDR_DLL_BE_DEG       RCDATA "../build/arm64/kbdazbed.dll"
+    IDR_DLL_BE_UND       RCDATA "../build/arm64/kbdazbeu.dll"
+    IDR_DLL_BE_DEG_UND   RCDATA "../build/arm64/kbdazbedu.dll"
+  #else
+    IDR_DLL_FR           RCDATA "../build/x64/kbdazfr.dll"
+    IDR_DLL_FR_DEG       RCDATA "../build/x64/kbdazfrd.dll"
+    IDR_DLL_FR_PLUS      RCDATA "../build/x64/kbdazfrp.dll"
+    IDR_DLL_FR_DEG_PLUS  RCDATA "../build/x64/kbdazfrdp.dll"
+    IDR_DLL_BE           RCDATA "../build/x64/kbdazbe.dll"
+    IDR_DLL_BE_DEG       RCDATA "../build/x64/kbdazbed.dll"
+    IDR_DLL_BE_UND       RCDATA "../build/x64/kbdazbeu.dll"
+    IDR_DLL_BE_DEG_UND   RCDATA "../build/x64/kbdazbedu.dll"
+  #endif
+#endif
+
+#ifdef EMBED_WOW64_DLLS
+IDR_WOW64_FR          RCDATA "../build/wow64/kbdazfr.dll"
+IDR_WOW64_FR_DEG      RCDATA "../build/wow64/kbdazfrd.dll"
+IDR_WOW64_FR_PLUS     RCDATA "../build/wow64/kbdazfrp.dll"
+IDR_WOW64_FR_DEG_PLUS RCDATA "../build/wow64/kbdazfrdp.dll"
+IDR_WOW64_BE          RCDATA "../build/wow64/kbdazbe.dll"
+IDR_WOW64_BE_DEG      RCDATA "../build/wow64/kbdazbed.dll"
+IDR_WOW64_BE_UND      RCDATA "../build/wow64/kbdazbeu.dll"
+IDR_WOW64_BE_DEG_UND  RCDATA "../build/wow64/kbdazbedu.dll"
+#endif
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     AZERTY_VERSION_MAJOR,AZERTY_VERSION_MINOR,AZERTY_VERSION_PATCH,0
+PRODUCTVERSION  AZERTY_VERSION_MAJOR,AZERTY_VERSION_MINOR,AZERTY_VERSION_PATCH,0
+FILEFLAGSMASK   0x3fL
+FILEFLAGS       0x0L
+FILEOS          VOS_NT_WINDOWS32
+FILETYPE        VFT_APP
+FILESUBTYPE     0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName",      "AZERTY-Digits"
+            VALUE "FileDescription",  "AZERTY Digits Installer for Windows"
+            VALUE "FileVersion",      "1.3.0.0"
+            VALUE "InternalName",     "AZERTY-Digits-Installer.exe"
+            VALUE "LegalCopyright",   "MIT License - AZERTY-Digits"
+            VALUE "OriginalFilename", "AZERTY-Digits-Installer.exe"
+            VALUE "ProductName",      "AZERTY-Digits for Windows"
+            VALUE "ProductVersion",   "1.3.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
