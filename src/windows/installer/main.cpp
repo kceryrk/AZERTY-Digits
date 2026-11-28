@@ -5,6 +5,7 @@
 #include <dwmapi.h>
 #include <gdiplus.h>
 #include <shellapi.h>
+#include <uxtheme.h>
 
 #include <cstdio>
 #include <cwctype>
@@ -502,6 +503,25 @@ void CreateChildControls(AppState& app) {
                                     margin, y, innerW, S(app, 28),
                                     app.hwnd, nullptr, app.hInst, nullptr);
     SendMessageW(app.lblFooter, WM_SETFONT, reinterpret_cast<WPARAM>(app.fontSmall), TRUE);
+
+    /* Dark Mode control theming:
+     * Disable light-only Visual Styles text override on groupbox/checkboxes so WM_CTLCOLOR* renders crisp white text,
+     * and apply Windows 10/11 DarkMode_Explorer / DarkMode_CFD styling to buttons & dropdown! */
+    if (app.darkMode) {
+        SetWindowTheme(app.grpOptions,  L"", L"");
+        SetWindowTheme(app.chkDegree,   L"", L"");
+        SetWindowTheme(app.chkRightKey, L"", L"");
+        SetWindowTheme(app.chkLock,     L"", L"");
+        SetWindowTheme(app.chkActivate, L"", L"");
+
+        SetWindowTheme(app.cmbVariant,  L"DarkMode_CFD",      nullptr);
+        SetWindowTheme(app.btnLang,     L"DarkMode_Explorer", nullptr);
+        SetWindowTheme(app.btnInstall,  L"DarkMode_Explorer", nullptr);
+        SetWindowTheme(app.btnUninst,   L"DarkMode_Explorer", nullptr);
+        SetWindowTheme(app.btnSettings, L"DarkMode_Explorer", nullptr);
+        SetWindowTheme(app.btnUpdates,  L"DarkMode_Explorer", nullptr);
+        SetWindowTheme(app.btnKofi,     L"DarkMode_Explorer", nullptr);
+    }
 }
 
 LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
@@ -526,6 +546,15 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             GetClientRect(hwnd, &rc);
             FillRect(reinterpret_cast<HDC>(wParam), &rc, app->brBg);
             return 1;
+        }
+        break;
+    case WM_CTLCOLORLISTBOX:
+    case WM_CTLCOLOREDIT:
+        if (app && app->darkMode && app->brCard) {
+            HDC hdc = reinterpret_cast<HDC>(wParam);
+            SetTextColor(hdc, RGB(240, 242, 246));
+            SetBkColor(hdc, RGB(42, 44, 50));
+            return reinterpret_cast<LRESULT>(app->brCard);
         }
         break;
     case WM_CTLCOLORSTATIC:

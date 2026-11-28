@@ -118,11 +118,11 @@ function Build-Installer {
     Set-Content -Path (Join-Path $objDir "version_tag.h") -Value "#define AZERTY_TAG_STR `"$cleanTag`"" -Encoding ASCII
 
     $srcs = "`"$InstDir\main.cpp`" `"$InstDir\kbd_manager.cpp`" `"$InstDir\keyboard_preview.cpp`""
-    $libs = "comctl32.lib gdiplus.lib gdi32.lib user32.lib shell32.lib advapi32.lib dwmapi.lib winhttp.lib ole32.lib"
+    $libs = "comctl32.lib gdiplus.lib gdi32.lib user32.lib shell32.lib advapi32.lib dwmapi.lib winhttp.lib ole32.lib uxtheme.lib"
 
     $cmds = @(
         "rc /nologo /I`"$InstDir`" $rcDefs /fo`"$resFile`" `"$rcFile`"",
-        "cl /nologo /O2 /MT /std:c++17 /EHsc /W3 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /I`"$objDir`" /I`"$InstDir`" $srcs `"$resFile`" /Fe`"$exeFile`" /Fo`"$objDir\\`" /link /SUBSYSTEM:WINDOWS /MANIFEST:NO $libs"
+        "cl /nologo /O2 /MT /std:c++17 /utf-8 /EHsc /W3 /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /I`"$objDir`" /I`"$InstDir`" $srcs `"$resFile`" /Fe`"$exeFile`" /Fo`"$objDir\\`" /link /SUBSYSTEM:WINDOWS /MANIFEST:NO $libs"
     )
 
     Write-Host "=== Building Windows GUI Installer ($OutSubdir) ===" -ForegroundColor Cyan

@@ -277,23 +277,6 @@ function Invoke-InstallOrUpdate {
         }
     }
 
-    foreach ($old in $oldToReplace) {
-        $oldLang = $old.KlidHex.Substring(4, 4)
-        $oldProf = "$oldLang`:$($old.KlidHex)"
-        [void][AzertyNative]::InstallLayoutOrTip($oldProf, [AzertyNative]::ILOT_UNINSTALL)
-        [void][AzertyNative]::InstallLayoutOrTip($oldProf, [AzertyNative]::ILOT_UNINSTALL -bor [AzertyNative]::ILOT_DEFUSER4)
-        Remove-PreloadEntry -RegPath $DefaultPreloadPath -Klid $old.KlidHex
-        Remove-PreloadEntry -RegPath $CurrentPreloadPath -Klid $old.KlidHex
-        Remove-Item -Path (Join-Path $RegLayoutsPath $old.KlidHex) -Recurse -Force -ErrorAction SilentlyContinue
-        if ($old.File -and $old.File -ne $targetDll) {
-            $dummy = $false
-            Remove-DllSafe -Path (Join-Path "$env:SystemRoot\System32" $old.File) -NeedsReboot ([ref]$dummy)
-            if (Test-Path "$env:SystemRoot\SysWOW64") {
-                Remove-DllSafe -Path (Join-Path "$env:SystemRoot\SysWOW64" $old.File) -NeedsReboot ([ref]$dummy)
-            }
-        }
-    }
-
     [uint32]$finalKlid = $reuseKlid
     if ($finalKlid -eq 0) {
         for ([uint32]$pref = 0xA0000000; $pref -lt 0xB0000000; $pref += 0x00010000) {
@@ -324,7 +307,7 @@ function Invoke-InstallOrUpdate {
         }
     }
 
-    # Register in HKLM
+    # Register NEW KLID in HKLM BEFORE removing any old KLID
     $subPath = Join-Path $RegLayoutsPath $klidHex
     New-Item -Path $subPath -Force | Out-Null
     New-ItemProperty -Path $subPath -Name "Layout File" -Value $spec.Dll -PropertyType String -Force | Out-Null
@@ -347,6 +330,24 @@ function Invoke-InstallOrUpdate {
     if ($LockScreen) {
         [void][AzertyNative]::InstallLayoutOrTip($profile, [AzertyNative]::ILOT_DEFUSER4)
         Add-PreloadEntry -RegPath $DefaultPreloadPath -Klid $klidHex
+    }
+
+    # NOW cleanly unregister & remove any superseded old KLIDs and old DLLs
+    foreach ($old in $oldToReplace) {
+        $oldLang = $old.KlidHex.Substring(4, 4)
+        $oldProf = "$oldLang`:$($old.KlidHex)"
+        [void][AzertyNative]::InstallLayoutOrTip($oldProf, [AzertyNative]::ILOT_UNINSTALL)
+        [void][AzertyNative]::InstallLayoutOrTip($oldProf, [AzertyNative]::ILOT_UNINSTALL -bor [AzertyNative]::ILOT_DEFUSER4)
+        Remove-PreloadEntry -RegPath $DefaultPreloadPath -Klid $old.KlidHex
+        Remove-PreloadEntry -RegPath $CurrentPreloadPath -Klid $old.KlidHex
+        Remove-Item -Path (Join-Path $RegLayoutsPath $old.KlidHex) -Recurse -Force -ErrorAction SilentlyContinue
+        if ($old.File -and $old.File -ne $targetDll) {
+            $dummy = $false
+            Remove-DllSafe -Path (Join-Path "$env:SystemRoot\System32" $old.File) -NeedsReboot ([ref]$dummy)
+            if (Test-Path "$env:SystemRoot\SysWOW64") {
+                Remove-DllSafe -Path (Join-Path "$env:SystemRoot\SysWOW64" $old.File) -NeedsReboot ([ref]$dummy)
+            }
+        }
     }
 
     Write-Host "Installed $($spec.Text) (v$Version, KLID $klidHex, DLL $($spec.Dll))" -ForegroundColor Green

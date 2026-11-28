@@ -284,6 +284,11 @@ static void DrawPreview(HWND hwnd, HDC hdc, PreviewState& st) {
                     g.DrawString(k.bottomLeft, -1, f, keyRect, &fmtCenter,
                                  k.highlighted ? &brHiMain : &brPrimary);
                 }
+            } else if (!hasTop && hasAlt && hasBot) {
+                /* Letter key with AltGr (e.g. E + €): center the letter cleanly and put AltGr bottom-right */
+                g.DrawString(k.bottomLeft, -1, &fontPrimary, keyRect, &fmtCenter, &brPrimary);
+                Gdiplus::RectF inner(x + 4.0f, y + 2.0f, kw - 8.0f, rowH - 4.0f);
+                g.DrawString(k.bottomRight, -1, &fontSmall, inner, &fmtBottomRight, &brAltGr);
             } else {
                 float insetX = 4.0f;
                 float insetY = 2.0f;

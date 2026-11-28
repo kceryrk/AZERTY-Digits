@@ -444,13 +444,8 @@ InstallStatus QueryInstallStatus() {
 void ActivateLayoutInSession(const std::wstring& oldKlid,
                              const std::wstring& newKlid,
                              bool activateNew) {
-    if (!oldKlid.empty() && oldKlid != newKlid && oldKlid.size() == 8) {
-        std::wstring oldLang = oldKlid.substr(4, 4);
-        std::wstring oldProf = oldLang + L":" + oldKlid;
-        CallInstallLayoutOrTip(oldProf, ILOT_UNINSTALL);
-        RemoveKlidFromPreload(HKEY_CURRENT_USER, L"Keyboard Layout\\Preload", oldKlid);
-    }
-
+    /* IMPORTANT: Always add & activate the NEW layout BEFORE removing the OLD layout,
+     * otherwise Windows falls back to US QWERTY when the active layout disappears! */
     if (activateNew && !newKlid.empty() && newKlid.size() == 8) {
         std::wstring newLang = newKlid.substr(4, 4);
         std::wstring newProf = newLang + L":" + newKlid;
@@ -458,7 +453,16 @@ void ActivateLayoutInSession(const std::wstring& oldKlid,
         HKL hkl = LoadKeyboardLayoutW(newKlid.c_str(), KLF_SUBSTITUTE_OK | KLF_ACTIVATE);
         if (hkl) {
             ActivateKeyboardLayout(hkl, KLF_SETFORPROCESS);
+            SystemParametersInfoW(SPI_SETDEFAULTINPUTLANG, 0, &hkl, SPIF_SENDCHANGE);
+            PostMessageW(HWND_BROADCAST, WM_INPUTLANGCHANGEREQUEST, 0, reinterpret_cast<LPARAM>(hkl));
         }
+    }
+
+    if (!oldKlid.empty() && oldKlid != newKlid && oldKlid.size() == 8) {
+        std::wstring oldLang = oldKlid.substr(4, 4);
+        std::wstring oldProf = oldLang + L":" + oldKlid;
+        CallInstallLayoutOrTip(oldProf, ILOT_UNINSTALL);
+        RemoveKlidFromPreload(HKEY_CURRENT_USER, L"Keyboard Layout\\Preload", oldKlid);
     }
 }
 
@@ -526,10 +530,10 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
         if ((klidVal & 0xFFFF) == baseLang) {
             usedKlidsForLang.insert(klidVal);
             /*
-             * CRITICAL: Windows win32k.sys caches KLID -> DLL in memory for the current session.
+             * Windows win32k.sys caches KLID -> DLL in memory for the current session.
              * Only reuse an existing KLID if the exact same DLL filename is being re-installed.
-             * Whenever the user changes options (e.g. toggling degree or +/= or _/-), unregister
-             * the old KLID and allocate a brand-new KLID so Windows loads the new DLL immediately!
+             * Whenever the user changes options (degree, +/=, _/-), allocate a brand-new KLID
+             * so Windows loads the new DLL immediately!
              */
             if (isOurs) {
                 if (fileLower == targetDllLower && reuseKlid == 0) {
@@ -546,30 +550,7 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
         RegCloseKey(hSub);
     }
 
-    /* Unregister & clean up any old AZERTY-Digits entries whose DLL or variant changed */
-    std::wstring sys32Dir = GetSystem32Dir();
-    std::wstring wowDir   = GetSysWow64Dir();
-    for (const auto& old : oldEntriesToReplace) {
-        std::wstring oldLang = old.klidHex.size() == 8 ? old.klidHex.substr(4, 4) : L"040c";
-        std::wstring prof = oldLang + L":" + old.klidHex;
-        CallInstallLayoutOrTip(prof, ILOT_UNINSTALL);
-        CallInstallLayoutOrTip(prof, ILOT_UNINSTALL | ILOT_DEFUSER4);
-        RemoveKlidFromPreload(HKEY_USERS, L".DEFAULT\\Keyboard Layout\\Preload", old.klidHex);
-        RemoveKlidFromPreload(HKEY_CURRENT_USER, L"Keyboard Layout\\Preload", old.klidHex);
-        RegDeleteKeyExW(hLayouts, old.klidHex.c_str(), KEY_WOW64_64KEY, 0);
-
-        /* Keep old.klidVal in usedKlidsForLang so we do NOT immediately reuse a cached KLID */
-        if ((old.klidVal & 0xFFFF) == baseLang) {
-            usedKlidsForLang.insert(old.klidVal);
-        }
-        if (!old.dllLower.empty() && old.dllLower != targetDllLower) {
-            bool ignoredReboot = false;
-            DeleteDllSafe(sys32Dir + L"\\" + old.dllLower, ignoredReboot);
-            if (!wowDir.empty()) DeleteDllSafe(wowDir + L"\\" + old.dllLower, ignoredReboot);
-        }
-    }
-
-    /* Allocate KLID (a000<lang> .. afff<lang>), skipping any in-use or just-replaced KLID */
+    /* Allocate fresh KLID (skipping any existing or just-replaced KLIDs) */
     DWORD finalKlid = reuseKlid;
     if (finalKlid == 0) {
         for (DWORD prefix = 0xA0000000; prefix < 0xB0000000; prefix += 0x00010000) {
@@ -596,7 +577,10 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
         finalLayoutId = cand;
     }
 
-    /* Copy native DLL to System32 */
+    std::wstring sys32Dir = GetSystem32Dir();
+    std::wstring wowDir   = GetSysWow64Dir();
+
+    /* Step 1: Copy NEW native DLL to System32 */
     std::wstring sys32Dest = sys32Dir + L"\\" + targetDllLower;
 #if defined(_M_ARM64) || defined(__aarch64__)
     const wchar_t* nativeArchSubdir = L"arm64";
@@ -612,7 +596,7 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
         return false;
     }
 
-    /* On 64-bit x64 Windows, also install WOW64 32-bit DLL to SysWOW64 for 32-bit apps */
+    /* Step 2: Copy NEW WOW64 32-bit DLL to SysWOW64 for 32-bit apps */
     if (!wowDir.empty()) {
         std::wstring wowDest = wowDir + L"\\" + targetDllLower;
         std::wstring wowErr;
@@ -629,15 +613,15 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
 #endif
     }
 
-    /* Register KLID in HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layouts\<KLID> */
+    /* Step 3: Register NEW KLID in HKLM BEFORE touching any old KLID */
     std::wstring klidHex = FormatHex(finalKlid, 8);
     std::wstring lidHex  = FormatHex(finalLayoutId, 4);
 
     HKEY hSub = nullptr;
     rc = RegCreateKeyExW(hLayouts, klidHex.c_str(), 0, nullptr, 0,
                          KEY_SET_VALUE | KEY_WOW64_64KEY, nullptr, &hSub, nullptr);
-    RegCloseKey(hLayouts);
     if (rc != ERROR_SUCCESS) {
+        RegCloseKey(hLayouts);
         outMessage = L"Failed to create KLID registry key: " + FormatWinError(rc);
         return false;
     }
@@ -657,19 +641,23 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
     RegCloseKey(hSub);
 
     if (!regOk) {
+        RegCloseKey(hLayouts);
         outMessage = L"Failed to write keyboard layout registry values.";
         return false;
     }
 
-    /* Activate for current user */
+    /* Step 4: Activate NEW layout & configure Lock Screen BEFORE removing old KLID */
     std::wstring profileSpec = std::wstring(spec.baseLangHex) + L":" + klidHex;
     if (opts.activateNow) {
         CallInstallLayoutOrTip(profileSpec, 0);
         HKL hkl = LoadKeyboardLayoutW(klidHex.c_str(), KLF_SUBSTITUTE_OK | KLF_ACTIVATE);
-        if (hkl) ActivateKeyboardLayout(hkl, KLF_SETFORPROCESS);
+        if (hkl) {
+            ActivateKeyboardLayout(hkl, KLF_SETFORPROCESS);
+            SystemParametersInfoW(SPI_SETDEFAULTINPUTLANG, 0, &hkl, SPIF_SENDCHANGE);
+            PostMessageW(HWND_BROADCAST, WM_INPUTLANGCHANGEREQUEST, 0, reinterpret_cast<LPARAM>(hkl));
+        }
     }
 
-    /* Configure Welcome screen & Lock screen (.DEFAULT profile) */
     if (opts.lockScreen) {
         CallInstallLayoutOrTip(profileSpec, ILOT_DEFUSER4);
         AddKlidToPreload(HKEY_USERS, L".DEFAULT\\Keyboard Layout\\Preload", klidHex);
@@ -677,6 +665,25 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
         CallInstallLayoutOrTip(profileSpec, ILOT_UNINSTALL | ILOT_DEFUSER4);
         RemoveKlidFromPreload(HKEY_USERS, L".DEFAULT\\Keyboard Layout\\Preload", klidHex);
     }
+
+    /* Step 5: NOW cleanly unregister & remove any superseded old KLIDs and old DLLs */
+    for (const auto& old : oldEntriesToReplace) {
+        std::wstring oldLang = old.klidHex.size() == 8 ? old.klidHex.substr(4, 4) : L"040c";
+        std::wstring prof = oldLang + L":" + old.klidHex;
+        CallInstallLayoutOrTip(prof, ILOT_UNINSTALL);
+        CallInstallLayoutOrTip(prof, ILOT_UNINSTALL | ILOT_DEFUSER4);
+        RemoveKlidFromPreload(HKEY_USERS, L".DEFAULT\\Keyboard Layout\\Preload", old.klidHex);
+        RemoveKlidFromPreload(HKEY_CURRENT_USER, L"Keyboard Layout\\Preload", old.klidHex);
+        RegDeleteKeyExW(hLayouts, old.klidHex.c_str(), KEY_WOW64_64KEY, 0);
+
+        if (!old.dllLower.empty() && old.dllLower != targetDllLower) {
+            bool ignoredReboot = false;
+            DeleteDllSafe(sys32Dir + L"\\" + old.dllLower, ignoredReboot);
+            if (!wowDir.empty()) DeleteDllSafe(wowDir + L"\\" + old.dllLower, ignoredReboot);
+        }
+    }
+
+    RegCloseKey(hLayouts);
 
     outMessage = L"Installed " + std::wstring(spec.layoutText) + L" (KLID " + klidHex + L")";
     return true;

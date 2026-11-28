@@ -32,7 +32,7 @@ public:
     }
 
     static const wchar_t* windowTitle() {
-        return isFR() ? L"Installateur AZERTY Digits — Windows" : L"AZERTY Digits Installer — Windows";
+        return isFR() ? L"Installateur AZERTY Digits \u2014 Windows" : L"AZERTY Digits Installer \u2014 Windows";
     }
 
     static const wchar_t* appHeading() {
@@ -96,7 +96,7 @@ public:
     static const wchar_t* optLockScreen() {
         return isFR()
             ? L"Activer sur l'\u00E9cran de verrouillage et d'ouverture de session (PIN / mot de passe)"
-            : L"Enable on Lock screen & Welcome screen (PIN / password without Shift)";
+            : L"Enable on Lock screen && Welcome screen (PIN / password without Shift)";
     }
 
     static const wchar_t* optActivateNow() {

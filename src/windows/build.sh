@@ -83,7 +83,7 @@ printf '#define AZERTY_TAG_STR "%s"\n' "$CLEAN_TAG" > "$BUILD_DIR/obj/version_ta
     "$INST_DIR/kbd_manager.cpp" \
     "$INST_DIR/keyboard_preview.cpp" \
     "$BUILD_DIR/obj/installer.res.o" \
-    -lcomctl32 -lgdiplus -lgdi32 -luser32 -lshell32 -ladvapi32 -ldwmapi -lwinhttp -lole32 \
+    -lcomctl32 -lgdiplus -lgdi32 -luser32 -lshell32 -ladvapi32 -ldwmapi -lwinhttp -lole32 -luxtheme \
     -o "$DIST_DIR/AZERTY-Digits-Installer.exe"
 
 rm -f "$INST_DIR/app.ico"
