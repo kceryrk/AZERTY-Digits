@@ -12,11 +12,12 @@ enum class Variant {
 };
 
 struct InstallOptions {
-    Variant variant      = Variant::FrenchPC;
-    bool    degree       = true;   /* ON by default so ( and ) share Shift level */
-    bool    swapRightKey = false;  /* FR: +/= swap, BE: _/- swap */
-    bool    lockScreen   = true;
-    bool    activateNow  = true;
+    Variant variant            = Variant::FrenchPC;
+    bool    degree             = true;   /* ON by default so ( and ) share Shift level */
+    bool    swapRightKey       = false;  /* FR: +/= swap, BE: _/- swap */
+    bool    lockScreen         = true;
+    bool    activateNow        = true;
+    bool    deferSessionSwitch = false;  /* true in hidden --elevated-install child */
 };
 
 struct InstallStatus {

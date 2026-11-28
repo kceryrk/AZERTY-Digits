@@ -51,13 +51,17 @@ using System;
 using System.Runtime.InteropServices;
 
 public static class AzertyNative {
-    public const uint ILOT_UNINSTALL = 0x00000001;
-    public const uint ILOT_DEFUSER4  = 0x00000004;
-    public const uint MOVEFILE_REPLACE_EXISTING   = 0x00000001;
-    public const uint MOVEFILE_DELAY_UNTIL_REBOOT = 0x00000004;
+    public const uint ILOT_UNINSTALL               = 0x00000001;
+    public const uint ILOT_DEFUSER4                = 0x00000004;
+    public const uint ILOT_NOAPPLYTOCURRENTSESSION = 0x00000020;
+    public const uint MOVEFILE_REPLACE_EXISTING    = 0x00000001;
+    public const uint MOVEFILE_DELAY_UNTIL_REBOOT  = 0x00000004;
 
     [DllImport("input.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern bool InstallLayoutOrTip(string psz, uint dwFlags);
+
+    [DllImport("input.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool SetDefaultLayoutOrTip(string psz, uint dwFlags);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern IntPtr LoadKeyboardLayout(string pwszKLID, uint Flags);
@@ -117,6 +121,15 @@ function Find-DllPath {
 
 function Copy-DllSafe {
     param([string]$Source, [string]$Dest, [ref]$NeedsReboot)
+    if (Test-Path -LiteralPath $Dest) {
+        try {
+            $srcBytes = [IO.File]::ReadAllBytes($Source)
+            $dstBytes = [IO.File]::ReadAllBytes($Dest)
+            if ($srcBytes.Length -eq $dstBytes.Length -and [Linq.Enumerable]::SequenceEqual($srcBytes, $dstBytes)) {
+                return
+            }
+        } catch {}
+    }
     try {
         Copy-Item -LiteralPath $Source -Destination $Dest -Force -ErrorAction Stop
     } catch {
@@ -251,7 +264,7 @@ function Invoke-InstallOrUpdate {
                 [uint32]$lid = [Convert]::ToUInt32($p."Layout Id".ToString(), 16)
                 if ($lid -ne 0) {
                     [void]$usedLids.Add($lid)
-                    if ($lid -gt $maxLid -and $lid -lt 0xFFFE) { $maxLid = $lid }
+                    if ($lid -gt $maxLid -and $lid -lt 0x0FFE) { $maxLid = $lid }
                 }
             } catch {}
         }
@@ -266,7 +279,10 @@ function Invoke-InstallOrUpdate {
                 if ($file -eq $targetDll -and $reuseKlid -eq 0) {
                     $reuseKlid = $kVal
                     if ($p.PSObject.Properties["Layout Id"]) {
-                        try { $reuseLid = [Convert]::ToUInt32($p."Layout Id".ToString(), 16) } catch {}
+                        try {
+                            [uint32]$candReuse = [Convert]::ToUInt32($p."Layout Id".ToString(), 16)
+                            if ($candReuse -ge 0x0001 -and $candReuse -le 0x0FFE) { $reuseLid = $candReuse }
+                        } catch {}
                     }
                 } else {
                     $oldToReplace += [PSCustomObject]@{ KlidHex = $kName.ToLowerInvariant(); File = $file }
@@ -286,9 +302,14 @@ function Invoke-InstallOrUpdate {
     }
     [uint32]$finalLid = $reuseLid
     if ($finalLid -eq 0) {
-        [uint32]$cand = $maxLid + 1
-        while ($cand -eq 0 -or $usedLids.Contains($cand)) { $cand = ($cand + 1) -band 0xFFFF }
-        $finalLid = $cand
+        [uint32]$cand = if ($maxLid -ge 0x00BF -and $maxLid -lt 0x0FFE) { $maxLid + 1 } else { 0x00C0 }
+        for ($t = 0; $t -lt 0x0F40; $t++) {
+            if ($cand -ge 0x00C0 -and $cand -le 0x0FFE -and -not $usedLids.Contains($cand)) {
+                $finalLid = $cand
+                break
+            }
+            $cand = if ($cand -ge 0x0FFE) { 0x00C0 } else { $cand + 1 }
+        }
     }
 
     $klidHex = $finalKlid.ToString("x8")
@@ -320,32 +341,36 @@ function Invoke-InstallOrUpdate {
     New-ItemProperty -Path $subPath -Name "AZERTY-Digits Degree" -Value ($(if ($effDegree) { "1" } else { "0" })) -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $subPath -Name "AZERTY-Digits RightKey" -Value ($(if ($effRight) { "1" } else { "0" })) -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $subPath -Name "AZERTY-Digits Underscore" -Value ($(if ($effRight) { "1" } else { "0" })) -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $subPath -Name "AZERTY-Digits LockScreen" -Value ($(if ($LockScreen) { "1" } else { "0" })) -PropertyType String -Force | Out-Null
 
     $profile = "$($spec.Lang):$klidHex"
+    if ($LockScreen) {
+        [void][AzertyNative]::InstallLayoutOrTip($profile, [AzertyNative]::ILOT_DEFUSER4 -bor [AzertyNative]::ILOT_NOAPPLYTOCURRENTSESSION)
+        Add-PreloadEntry -RegPath $DefaultPreloadPath -Klid $klidHex
+    } else {
+        [void][AzertyNative]::InstallLayoutOrTip($profile, [AzertyNative]::ILOT_UNINSTALL -bor [AzertyNative]::ILOT_DEFUSER4 -bor [AzertyNative]::ILOT_NOAPPLYTOCURRENTSESSION)
+        Remove-PreloadEntry -RegPath $DefaultPreloadPath -Klid $klidHex
+    }
+
     if (-not $NoActivate) {
         [void][AzertyNative]::InstallLayoutOrTip($profile, 0)
-        [void][AzertyNative]::LoadKeyboardLayout($klidHex, 0x00000003)
+        [void][AzertyNative]::SetDefaultLayoutOrTip($profile, 0)
+        if ($oldToReplace.Count -gt 0) { Start-Sleep -Milliseconds 150 }
     }
 
-    if ($LockScreen) {
-        [void][AzertyNative]::InstallLayoutOrTip($profile, [AzertyNative]::ILOT_DEFUSER4)
-        Add-PreloadEntry -RegPath $DefaultPreloadPath -Klid $klidHex
-    }
-
-    # NOW cleanly unregister & remove any superseded old KLIDs and old DLLs
+    # NOW cleanly unregister & remove any superseded old KLIDs and try immediate old DLL cleanup
     foreach ($old in $oldToReplace) {
         $oldLang = $old.KlidHex.Substring(4, 4)
         $oldProf = "$oldLang`:$($old.KlidHex)"
         [void][AzertyNative]::InstallLayoutOrTip($oldProf, [AzertyNative]::ILOT_UNINSTALL)
-        [void][AzertyNative]::InstallLayoutOrTip($oldProf, [AzertyNative]::ILOT_UNINSTALL -bor [AzertyNative]::ILOT_DEFUSER4)
+        [void][AzertyNative]::InstallLayoutOrTip($oldProf, [AzertyNative]::ILOT_UNINSTALL -bor [AzertyNative]::ILOT_DEFUSER4 -bor [AzertyNative]::ILOT_NOAPPLYTOCURRENTSESSION)
         Remove-PreloadEntry -RegPath $DefaultPreloadPath -Klid $old.KlidHex
         Remove-PreloadEntry -RegPath $CurrentPreloadPath -Klid $old.KlidHex
         Remove-Item -Path (Join-Path $RegLayoutsPath $old.KlidHex) -Recurse -Force -ErrorAction SilentlyContinue
         if ($old.File -and $old.File -ne $targetDll) {
-            $dummy = $false
-            Remove-DllSafe -Path (Join-Path "$env:SystemRoot\System32" $old.File) -NeedsReboot ([ref]$dummy)
+            Remove-Item -LiteralPath (Join-Path "$env:SystemRoot\System32" $old.File) -Force -ErrorAction SilentlyContinue
             if (Test-Path "$env:SystemRoot\SysWOW64") {
-                Remove-DllSafe -Path (Join-Path "$env:SystemRoot\SysWOW64" $old.File) -NeedsReboot ([ref]$dummy)
+                Remove-Item -LiteralPath (Join-Path "$env:SystemRoot\SysWOW64" $old.File) -Force -ErrorAction SilentlyContinue
             }
         }
     }
@@ -368,7 +393,7 @@ function Invoke-Uninstall {
         $lang = $item.KLID.Substring(4, 4)
         $profile = "$lang`:$($item.KLID)"
         [void][AzertyNative]::InstallLayoutOrTip($profile, [AzertyNative]::ILOT_UNINSTALL)
-        [void][AzertyNative]::InstallLayoutOrTip($profile, [AzertyNative]::ILOT_UNINSTALL -bor [AzertyNative]::ILOT_DEFUSER4)
+        [void][AzertyNative]::InstallLayoutOrTip($profile, [AzertyNative]::ILOT_UNINSTALL -bor [AzertyNative]::ILOT_DEFUSER4 -bor [AzertyNative]::ILOT_NOAPPLYTOCURRENTSESSION)
         Remove-PreloadEntry -RegPath $DefaultPreloadPath -Klid $item.KLID
         Remove-PreloadEntry -RegPath $CurrentPreloadPath -Klid $item.KLID
         Remove-Item -Path (Join-Path $RegLayoutsPath $item.KLID) -Recurse -Force -ErrorAction SilentlyContinue

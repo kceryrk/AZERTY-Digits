@@ -215,7 +215,7 @@ void DoInstallAction(AppState& app) {
     opts.activateNow  = IsChecked(app.chkActivate);
 
     if (!IsProcessElevated()) {
-        std::wstring args = L"--elevated-install --variant=";
+        std::wstring args = L"--elevated-install --defer-session --variant=";
         args += (opts.variant == Variant::BelgianPC) ? L"BE" : L"FR";
         if (opts.degree)       args += L" --degree";
         if (opts.swapRightKey) args += L" --rightkey";
@@ -225,7 +225,8 @@ void DoInstallAction(AppState& app) {
         int code = RunElevatedSelf(app.hwnd, args);
         RefreshStatus(app, false);
         if (code == 0 || code == 2) {
-            /* Also update the interactive non-elevated desktop session immediately */
+            /* Reclaim foreground focus after UAC dismisses so Windows 10/11 accepts activation */
+            SetForegroundWindow(app.hwnd);
             ActivateLayoutInSession(prevKlid, app.status.klid, opts.activateNow);
         }
 
@@ -668,6 +669,8 @@ int HandleCliIfRequested() {
             opts.lockScreen = true;
         } else if (arg == L"--activate") {
             opts.activateNow = true;
+        } else if (arg == L"--defer-session") {
+            opts.deferSessionSwitch = true;
         }
     }
     LocalFree(argv);
