@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <cwctype>
 #include <set>
 #include <vector>
@@ -20,6 +21,7 @@ static constexpr const wchar_t* REG_VARIANT_VAL  = L"AZERTY-Digits Variant";
 static constexpr const wchar_t* REG_DEGREE_VAL   = L"AZERTY-Digits Degree";
 static constexpr const wchar_t* REG_RIGHTKEY_VAL = L"AZERTY-Digits RightKey";
 static constexpr const wchar_t* REG_UNDER_VAL    = L"AZERTY-Digits Underscore";
+static constexpr const wchar_t* REG_LOCK_VAL     = L"AZERTY-Digits LockScreen";
 static constexpr const wchar_t* PROVIDER_TAG     = L"AZERTY-Digits";
 
 /* input.dll InstallLayoutOrTip flags */
@@ -253,8 +255,31 @@ static void RemoveKlidFromPreload(HKEY root, const wchar_t* subkey, const std::w
     RegCloseKey(hKey);
 }
 
+static bool FileEqualsBuffer(const std::wstring& path, const void* data, DWORD size) {
+    HANDLE h = CreateFileW(path.c_str(), GENERIC_READ,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                           nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER fileSize = {};
+    bool match = false;
+    if (GetFileSizeEx(h, &fileSize) && fileSize.QuadPart == static_cast<LONGLONG>(size)) {
+        std::vector<BYTE> existing(size);
+        DWORD read = 0;
+        if (ReadFile(h, existing.data(), size, &read, nullptr) && read == size) {
+            match = (memcmp(existing.data(), data, size) == 0);
+        }
+    }
+    CloseHandle(h);
+    return match;
+}
+
 static bool WriteBufferToDest(const void* data, DWORD size, const std::wstring& destPath,
                               bool& outNeedsReboot, std::wstring& outErr) {
+    /* If the exact same DLL bytes are already installed, skip touching the locked file */
+    if (FileEqualsBuffer(destPath, data, size)) {
+        return true;
+    }
+
     std::wstring tmpPath = GetTempDirPath() + L"\\azerty_tmp_" +
                            std::to_wstring(GetCurrentProcessId()) + L".dll";
     HANDLE hFile = CreateFileW(tmpPath.c_str(), GENERIC_WRITE, 0, nullptr,
@@ -430,7 +455,9 @@ InstallStatus QueryInstallStatus() {
                               (fileLower == L"kbdazfrp.dll" || fileLower == L"kbdazfrdp.dll" ||
                                fileLower == L"kbdazbeu.dll" || fileLower == L"kbdazbedu.dll");
 
-            st.lockScreenEnabled = IsKlidInPreload(HKEY_USERS, L".DEFAULT\\Keyboard Layout\\Preload", st.klid);
+            std::wstring lockStr = ReadRegString(hSub, REG_LOCK_VAL);
+            st.lockScreenEnabled = (lockStr == L"1") ||
+                                   IsKlidInPreload(HKEY_USERS, L".DEFAULT\\Keyboard Layout\\Preload", st.klid);
             RegCloseKey(hSub);
             break;
         }
@@ -638,6 +665,7 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
     regOk &= WriteRegString(hSub, REG_DEGREE_VAL, opts.degree ? L"1" : L"0");
     regOk &= WriteRegString(hSub, REG_RIGHTKEY_VAL, opts.swapRightKey ? L"1" : L"0");
     regOk &= WriteRegString(hSub, REG_UNDER_VAL, opts.swapRightKey ? L"1" : L"0");
+    regOk &= WriteRegString(hSub, REG_LOCK_VAL, opts.lockScreen ? L"1" : L"0");
     RegCloseKey(hSub);
 
     if (!regOk) {

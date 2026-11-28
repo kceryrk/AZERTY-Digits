@@ -348,12 +348,12 @@ void CreateChildControls(AppState& app) {
 
     /* Header row */
     app.lblHeading = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE,
-                                     margin, y, S(app, 220), S(app, 30),
+                                     margin, y, S(app, 166), S(app, 30),
                                      app.hwnd, nullptr, app.hInst, nullptr);
     SendMessageW(app.lblHeading, WM_SETFONT, reinterpret_cast<WPARAM>(app.fontTitle), TRUE);
 
     app.lblVersion = CreateWindowExW(0, L"STATIC", L"v" AZERTY_TAG_WSTR, WS_CHILD | WS_VISIBLE,
-                                     margin + S(app, 185), y + S(app, 8), S(app, 140), S(app, 20),
+                                     margin + S(app, 174), y + S(app, 9), S(app, 180), S(app, 20),
                                      app.hwnd, nullptr, app.hInst, nullptr);
     SendMessageW(app.lblVersion, WM_SETFONT, reinterpret_cast<WPARAM>(app.fontSmall), TRUE);
 
