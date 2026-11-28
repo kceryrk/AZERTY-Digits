@@ -55,7 +55,7 @@ struct AppState {
     HWND      lblLegend   = nullptr;
     HWND      grpOptions  = nullptr;
     HWND      chkDegree   = nullptr;
-    HWND      chkUnder    = nullptr;
+    HWND      chkRightKey = nullptr;
     HWND      chkLock     = nullptr;
     HWND      chkActivate = nullptr;
     HWND      lblStatus   = nullptr;
@@ -112,13 +112,12 @@ bool IsChecked(HWND hChk) {
 void UpdatePreviewAndControls(AppState& app) {
     Variant v = SelectedVariant(app);
     bool isBE = (v == Variant::BelgianPC);
-    EnableWindow(app.chkUnder, isBE ? TRUE : FALSE);
-    if (!isBE) {
-        SendMessageW(app.chkUnder, BM_SETCHECK, BST_UNCHECKED, 0);
-    }
+    SetWindowTextW(app.chkRightKey, isBE ? L10n::optRightKeyBE() : L10n::optRightKeyFR());
+    EnableWindow(app.chkRightKey, TRUE);
+
     bool deg = IsChecked(app.chkDegree);
-    bool und = isBE && IsChecked(app.chkUnder);
-    KeyboardPreview::SetState(app.kbdPreview, v, deg, und, app.darkMode);
+    bool rk  = IsChecked(app.chkRightKey);
+    KeyboardPreview::SetState(app.kbdPreview, v, deg, rk, app.darkMode);
 }
 
 void RefreshStatus(AppState& app, bool syncSelections) {
@@ -135,8 +134,8 @@ void RefreshStatus(AppState& app, bool syncSelections) {
                          app.status.variant == Variant::BelgianPC ? 1 : 0, 0);
             SendMessageW(app.chkDegree, BM_SETCHECK,
                          app.status.degree ? BST_CHECKED : BST_UNCHECKED, 0);
-            SendMessageW(app.chkUnder, BM_SETCHECK,
-                         app.status.underscore ? BST_CHECKED : BST_UNCHECKED, 0);
+            SendMessageW(app.chkRightKey, BM_SETCHECK,
+                         app.status.swapRightKey ? BST_CHECKED : BST_UNCHECKED, 0);
             SendMessageW(app.chkLock, BM_SETCHECK,
                          app.status.lockScreenEnabled ? BST_CHECKED : BST_UNCHECKED, 0);
         }
@@ -165,7 +164,6 @@ void ApplyLocalizedStrings(AppState& app) {
     SetWindowTextW(app.lblLegend, L10n::previewLegend());
     SetWindowTextW(app.grpOptions, L10n::optionsTitle());
     SetWindowTextW(app.chkDegree, L10n::optDegree());
-    SetWindowTextW(app.chkUnder, L10n::optUnderscore());
     SetWindowTextW(app.chkLock, L10n::optLockScreen());
     SetWindowTextW(app.chkActivate, L10n::optActivateNow());
     SetWindowTextW(app.btnUninst, L10n::btnUninstall());
@@ -192,7 +190,7 @@ int RunElevatedSelf(HWND parent, const std::wstring& args) {
 
     if (!ShellExecuteExW(&sei)) {
         DWORD err = GetLastError();
-        if (err == ERROR_CANCELLED) return -2; /* User declined UAC */
+        if (err == ERROR_CANCELLED) return -2;
         return -1;
     }
 
@@ -206,23 +204,30 @@ int RunElevatedSelf(HWND parent, const std::wstring& args) {
 }
 
 void DoInstallAction(AppState& app) {
+    std::wstring prevKlid = app.status.installed ? app.status.klid : L"";
+
     InstallOptions opts;
-    opts.variant     = SelectedVariant(app);
-    opts.degree      = IsChecked(app.chkDegree);
-    opts.underscore  = (opts.variant == Variant::BelgianPC) && IsChecked(app.chkUnder);
-    opts.lockScreen  = IsChecked(app.chkLock);
-    opts.activateNow = IsChecked(app.chkActivate);
+    opts.variant      = SelectedVariant(app);
+    opts.degree       = IsChecked(app.chkDegree);
+    opts.swapRightKey = IsChecked(app.chkRightKey);
+    opts.lockScreen   = IsChecked(app.chkLock);
+    opts.activateNow  = IsChecked(app.chkActivate);
 
     if (!IsProcessElevated()) {
         std::wstring args = L"--elevated-install --variant=";
         args += (opts.variant == Variant::BelgianPC) ? L"BE" : L"FR";
-        if (opts.degree)      args += L" --degree";
-        if (opts.underscore)  args += L" --underscore";
-        if (opts.lockScreen)  args += L" --lockscreen";
-        if (opts.activateNow) args += L" --activate";
+        if (opts.degree)       args += L" --degree";
+        if (opts.swapRightKey) args += L" --rightkey";
+        if (opts.lockScreen)   args += L" --lockscreen";
+        if (opts.activateNow)  args += L" --activate";
 
         int code = RunElevatedSelf(app.hwnd, args);
         RefreshStatus(app, false);
+        if (code == 0 || code == 2) {
+            /* Also update the interactive non-elevated desktop session immediately */
+            ActivateLayoutInSession(prevKlid, app.status.klid, opts.activateNow);
+        }
+
         if (code == -2) {
             MessageBoxW(app.hwnd, L10n::msgElevationDenied(), L10n::windowTitle(), MB_OK | MB_ICONWARNING);
         } else if (code == 0) {
@@ -240,6 +245,9 @@ void DoInstallAction(AppState& app) {
     bool needsReboot = false;
     bool ok = InstallLayout(opts, msg, needsReboot);
     RefreshStatus(app, false);
+    if (ok) {
+        ActivateLayoutInSession(prevKlid, app.status.klid, opts.activateNow);
+    }
 
     if (!ok) {
         MessageBoxW(app.hwnd, msg.c_str(), L10n::windowTitle(), MB_OK | MB_ICONERROR);
@@ -256,8 +264,13 @@ void DoUninstallAction(AppState& app) {
         return;
     }
 
+    std::wstring prevKlid = app.status.klid;
+
     if (!IsProcessElevated()) {
         int code = RunElevatedSelf(app.hwnd, L"--elevated-uninstall");
+        if (code == 0 || code == 2) {
+            ActivateLayoutInSession(prevKlid, L"", false);
+        }
         RefreshStatus(app, false);
         if (code == -2) {
             MessageBoxW(app.hwnd, L10n::msgElevationDenied(), L10n::windowTitle(), MB_OK | MB_ICONWARNING);
@@ -274,6 +287,9 @@ void DoUninstallAction(AppState& app) {
     std::wstring msg;
     bool needsReboot = false;
     bool ok = UninstallLayouts(msg, needsReboot);
+    if (ok) {
+        ActivateLayoutInSession(prevKlid, L"", false);
+    }
     RefreshStatus(app, false);
 
     if (!ok) {
@@ -318,7 +334,7 @@ void CreateChildControls(AppState& app) {
 
     int y = S(app, 16);
 
-    /* Header row: Heading + Version + Top-right Language toggle */
+    /* Header row */
     app.lblHeading = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE,
                                      margin, y, S(app, 220), S(app, 30),
                                      app.hwnd, nullptr, app.hInst, nullptr);
@@ -358,7 +374,7 @@ void CreateChildControls(AppState& app) {
 
     y += S(app, 36);
 
-    /* Live ISO-105 Keyboard Preview */
+    /* Live Interactive ISO-105 Keyboard Preview */
     int prevH = S(app, 198);
     app.kbdPreview = KeyboardPreview::Create(app.hInst, app.hwnd, margin, y, innerW, prevH, IDC_KBD_PREVIEW);
 
@@ -384,15 +400,17 @@ void CreateChildControls(AppState& app) {
     int optY = y + S(app, 22);
     int optStep = S(app, 25);
 
+    /* Degree option is ON by default (matching macOS AZERTY-Digits) */
     app.chkDegree = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
                                     optX, optY, optW, S(app, 22),
                                     app.hwnd, reinterpret_cast<HMENU>(IDC_CHK_DEGREE), app.hInst, nullptr);
     SendMessageW(app.chkDegree, WM_SETFONT, reinterpret_cast<WPARAM>(app.fontBody), TRUE);
+    SendMessageW(app.chkDegree, BM_SETCHECK, BST_CHECKED, 0);
 
-    app.chkUnder = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
-                                   optX, optY + optStep, optW, S(app, 22),
-                                   app.hwnd, reinterpret_cast<HMENU>(IDC_CHK_UNDERSCORE), app.hInst, nullptr);
-    SendMessageW(app.chkUnder, WM_SETFONT, reinterpret_cast<WPARAM>(app.fontBody), TRUE);
+    app.chkRightKey = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
+                                      optX, optY + optStep, optW, S(app, 22),
+                                      app.hwnd, reinterpret_cast<HMENU>(IDC_CHK_RIGHTKEY), app.hInst, nullptr);
+    SendMessageW(app.chkRightKey, WM_SETFONT, reinterpret_cast<WPARAM>(app.fontBody), TRUE);
 
     app.chkLock = CreateWindowExW(0, L"BUTTON", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_AUTOCHECKBOX,
                                   optX, optY + optStep * 2, optW, S(app, 22),
@@ -518,6 +536,19 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
             return reinterpret_cast<LRESULT>(app->brBg);
         }
         break;
+    case WM_KBD_TOGGLE_KEY:
+        if (app) {
+            if (wParam == KBD_TOGGLE_DEGREE) {
+                bool next = !IsChecked(app->chkDegree);
+                SendMessageW(app->chkDegree, BM_SETCHECK, next ? BST_CHECKED : BST_UNCHECKED, 0);
+                UpdatePreviewAndControls(*app);
+            } else if (wParam == KBD_TOGGLE_RIGHTKEY) {
+                bool next = !IsChecked(app->chkRightKey);
+                SendMessageW(app->chkRightKey, BM_SETCHECK, next ? BST_CHECKED : BST_UNCHECKED, 0);
+                UpdatePreviewAndControls(*app);
+            }
+        }
+        return 0;
     case WM_COMMAND:
         if (app) {
             int id = LOWORD(wParam);
@@ -527,7 +558,7 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
                 ApplyLocalizedStrings(*app);
             } else if (id == IDC_VARIANT_COMBO && notif == CBN_SELCHANGE) {
                 UpdatePreviewAndControls(*app);
-            } else if ((id == IDC_CHK_DEGREE || id == IDC_CHK_UNDERSCORE) && notif == BN_CLICKED) {
+            } else if ((id == IDC_CHK_DEGREE || id == IDC_CHK_RIGHTKEY) && notif == BN_CLICKED) {
                 UpdatePreviewAndControls(*app);
             } else if (id == IDC_BTN_INSTALL && notif == BN_CLICKED) {
                 DoInstallAction(*app);
@@ -560,7 +591,6 @@ LRESULT CALLBACK MainWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) 
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
-/* Handle silent / elevated CLI invocations (returns >= 0 if handled, -1 to launch GUI) */
 int HandleCliIfRequested() {
     int argc = 0;
     LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -573,8 +603,10 @@ int HandleCliIfRequested() {
     bool doUninstall = false;
     bool doStatus    = false;
     InstallOptions opts;
-    opts.lockScreen  = false;
-    opts.activateNow = false;
+    opts.degree       = false; /* Explicit flags control CLI mode */
+    opts.swapRightKey = false;
+    opts.lockScreen   = false;
+    opts.activateNow  = false;
 
     for (int i = 1; i < argc; ++i) {
         std::wstring arg = argv[i];
@@ -590,8 +622,8 @@ int HandleCliIfRequested() {
             opts.variant = Variant::FrenchPC;
         } else if (arg == L"--degree") {
             opts.degree = true;
-        } else if (arg == L"--underscore") {
-            opts.underscore = true;
+        } else if (arg == L"--rightkey" || arg == L"--underscore" || arg == L"--plus") {
+            opts.swapRightKey = true;
         } else if (arg == L"--lockscreen") {
             opts.lockScreen = true;
         } else if (arg == L"--activate") {
@@ -642,7 +674,6 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int nCmdShow) {
     app.hInst    = hInst;
     app.darkMode = DetectWindowsDarkMode();
 
-    /* Query system DPI cleanly */
     HDC screenDC = GetDC(nullptr);
     app.dpi = screenDC ? static_cast<UINT>(GetDeviceCaps(screenDC, LOGPIXELSX)) : 96;
     if (screenDC) ReleaseDC(nullptr, screenDC);

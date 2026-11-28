@@ -51,6 +51,8 @@ build_kbd() {
 echo "Building Windows keyboard layout DLLs (x64 + WOW64)..."
 build_kbd kbdazfr   kbd_fr.c 1
 build_kbd kbdazfrd  kbd_fr.c 2 -DOPT_DEGREE
+build_kbd kbdazfrp  kbd_fr.c 7 -DOPT_PLUS
+build_kbd kbdazfrdp kbd_fr.c 8 -DOPT_DEGREE -DOPT_PLUS
 build_kbd kbdazbe   kbd_be.c 3
 build_kbd kbdazbed  kbd_be.c 4 -DOPT_DEGREE
 build_kbd kbdazbeu  kbd_be.c 5 -DOPT_UNDERSCORE

@@ -28,6 +28,14 @@
   #define LAYOUT_TEXT "AZERTY Digits (Belgium, deg/_)"
   #define LAYOUT_FILE "kbdazbedu.dll"
   #define LAYOUT_LANG "080c"
+#elif LAYOUT_ID == 7
+  #define LAYOUT_TEXT "AZERTY Digits (France, +)"
+  #define LAYOUT_FILE "kbdazfrp.dll"
+  #define LAYOUT_LANG "040c"
+#elif LAYOUT_ID == 8
+  #define LAYOUT_TEXT "AZERTY Digits (France, deg/+)"
+  #define LAYOUT_FILE "kbdazfrdp.dll"
+  #define LAYOUT_LANG "040c"
 #else
   #error "Unknown LAYOUT_ID"
 #endif

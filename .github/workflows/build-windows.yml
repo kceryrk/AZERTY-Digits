@@ -8,8 +8,6 @@ on:
     paths:
       - "src/windows/**"
       - ".github/workflows/build-windows.yml"
-  release:
-    types: [published, prereleased]
   workflow_dispatch:
 
 permissions:
@@ -38,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           $dlls = Get-ChildItem -Path src\windows\build -Recurse -Filter "*.dll"
-          if ($dlls.Count -lt 18) { throw "Expected 18 DLLs (6 x64 + 6 wow64 + 6 arm64), found $($dlls.Count)" }
+          if ($dlls.Count -lt 24) { throw "Expected 24 DLLs (8 x64 + 8 wow64 + 8 arm64), found $($dlls.Count)" }
           python src\windows\verify_build.py
 
       - name: Upload Windows build artifacts
@@ -52,10 +50,9 @@ jobs:
             src/windows/dist/AZERTY-Digits-Windows-arm64.zip
 
       - name: Attach Windows artifacts to GitHub Release
-        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
           files: |
             src/windows/dist/AZERTY-Digits-Installer.exe
             src/windows/dist/AZERTY-Digits-Installer-arm64.exe

@@ -1,7 +1,9 @@
 #include "keyboard_preview.h"
+#include "resource.h"
 
 #include <objidl.h>
 #include <gdiplus.h>
+#include <windowsx.h>
 #include <vector>
 
 namespace AzertyWin {
@@ -9,19 +11,24 @@ namespace AzertyWin {
 static constexpr const wchar_t* PREVIEW_CLASS = L"AzertyDigitsKeyboardPreview";
 
 struct PreviewState {
-    Variant variant    = Variant::FrenchPC;
-    bool    degree     = false;
-    bool    underscore = false;
-    bool    darkMode   = false;
+    Variant        variant      = Variant::FrenchPC;
+    bool           degree       = true;
+    bool           swapRightKey = false;
+    bool           darkMode     = false;
+    int            hoverTarget  = 0; /* 0 = none, KBD_TOGGLE_DEGREE, KBD_TOGGLE_RIGHTKEY */
+    bool           trackingLeave = false;
+    Gdiplus::RectF rectDegree   = {};
+    Gdiplus::RectF rectRightKey = {};
 };
 
 struct KeyDef {
-    const wchar_t* topLeft;     /* Shift */
-    const wchar_t* bottomLeft;  /* Base (primary) */
-    const wchar_t* bottomRight; /* AltGr */
+    const wchar_t* topLeft;      /* Shift */
+    const wchar_t* bottomLeft;   /* Base (primary) */
+    const wchar_t* bottomRight;  /* AltGr */
     float          widthUnits;
     bool           highlighted;
     bool           isModifier;
+    int            toggleId;     /* 0 = static, KBD_TOGGLE_DEGREE, KBD_TOGGLE_RIGHTKEY */
 };
 
 static void AddRoundedRectPath(Gdiplus::GraphicsPath& path, float x, float y, float w, float h, float r) {
@@ -35,14 +42,19 @@ static void AddRoundedRectPath(Gdiplus::GraphicsPath& path, float x, float y, fl
     path.CloseFigure();
 }
 
-static void DrawPreview(HWND hwnd, HDC hdc, const PreviewState& st) {
+static int HitTestKey(const PreviewState& st, float px, float py) {
+    if (st.rectDegree.Contains(px, py))   return KBD_TOGGLE_DEGREE;
+    if (st.rectRightKey.Contains(px, py)) return KBD_TOGGLE_RIGHTKEY;
+    return 0;
+}
+
+static void DrawPreview(HWND hwnd, HDC hdc, PreviewState& st) {
     RECT rc;
     GetClientRect(hwnd, &rc);
     int width = rc.right - rc.left;
     int height = rc.bottom - rc.top;
     if (width <= 4 || height <= 4) return;
 
-    /* Double-buffer to eliminate flicker */
     HDC memDC = CreateCompatibleDC(hdc);
     HBITMAP memBmp = CreateCompatibleBitmap(hdc, width, height);
     HGDIOBJ oldBmp = SelectObject(memDC, memBmp);
@@ -69,93 +81,93 @@ static void DrawPreview(HWND hwnd, HDC hdc, const PreviewState& st) {
     g.FillPath(&wellBrush, &wellPath);
     g.DrawPath(&wellBorder, &wellPath);
 
-    /* Dynamic option keys */
+    /* Dynamic clickable option keys */
     const wchar_t* baseOem4  = st.degree ? L"\u00B0" : L")";
     const wchar_t* shiftOem4 = st.degree ? L")" : L"\u00B0";
     const wchar_t* altOem4   = isBE ? L"" : L"]";
 
-    const wchar_t* base0D  = isBE ? (st.underscore ? L"_" : L"-") : L"=";
-    const wchar_t* shift0D = isBE ? (st.underscore ? L"-" : L"_") : L"+";
+    const wchar_t* base0D  = isBE ? (st.swapRightKey ? L"_" : L"-") : (st.swapRightKey ? L"+" : L"=");
+    const wchar_t* shift0D = isBE ? (st.swapRightKey ? L"-" : L"_") : (st.swapRightKey ? L"=" : L"+");
     const wchar_t* alt0D   = isBE ? L"" : L"}";
 
     std::vector<std::vector<KeyDef>> rows = {
         /* Row 1: Number row */
         {
-            { isBE ? L"\u00B3" : L"", L"\u00B2", L"", 1.0f, false, false },
-            { L"&",  L"1", isBE ? L"|" : L"",         1.0f, true,  false },
-            { L"\u00E9", L"2", isBE ? L"@" : L"~",    1.0f, true,  false },
-            { L"\"", L"3", L"#",                      1.0f, true,  false },
-            { L"'",  L"4", L"{",                      1.0f, true,  false },
-            { L"(",  L"5", L"[",                      1.0f, true,  false },
-            { isBE ? L"\u00A7" : L"-", L"6", isBE ? L"^" : L"|", 1.0f, true, false },
-            { L"\u00E8", L"7", isBE ? L"" : L"`",     1.0f, true,  false },
-            { isBE ? L"!" : L"_", L"8", isBE ? L"" : L"\\", 1.0f, true, false },
-            { L"\u00E7", L"9", isBE ? L"{" : L"^",    1.0f, true,  false },
-            { L"\u00E0", L"0", isBE ? L"}" : L"@",    1.0f, true,  false },
-            { shiftOem4, baseOem4, altOem4,           1.0f, st.degree, false },
-            { shift0D,   base0D,   alt0D,             1.0f, isBE && st.underscore, false },
-            { L"", L"\u232B", L"",                    1.75f, false, true }
+            { isBE ? L"\u00B3" : L"", L"\u00B2", L"", 1.0f, false, false, 0 },
+            { L"&",  L"1", isBE ? L"|" : L"",         1.0f, true,  false, 0 },
+            { L"\u00E9", L"2", isBE ? L"@" : L"~",    1.0f, true,  false, 0 },
+            { L"\"", L"3", L"#",                      1.0f, true,  false, 0 },
+            { L"'",  L"4", L"{",                      1.0f, true,  false, 0 },
+            { L"(",  L"5", L"[",                      1.0f, true,  false, 0 },
+            { isBE ? L"\u00A7" : L"-", L"6", isBE ? L"^" : L"|", 1.0f, true, false, 0 },
+            { L"\u00E8", L"7", isBE ? L"" : L"`",     1.0f, true,  false, 0 },
+            { isBE ? L"!" : L"_", L"8", isBE ? L"" : L"\\", 1.0f, true, false, 0 },
+            { L"\u00E7", L"9", isBE ? L"{" : L"^",    1.0f, true,  false, 0 },
+            { L"\u00E0", L"0", isBE ? L"}" : L"@",    1.0f, true,  false, 0 },
+            { shiftOem4, baseOem4, altOem4,           1.0f, st.degree,       false, KBD_TOGGLE_DEGREE },
+            { shift0D,   base0D,   alt0D,             1.0f, st.swapRightKey, false, KBD_TOGGLE_RIGHTKEY },
+            { L"", L"\u232B", L"",                    1.75f, false, true, 0 }
         },
         /* Row 2: AZERTY */
         {
-            { L"", L"Tab", L"",                       1.45f, false, true },
-            { L"", L"A", L"",                         1.0f,  false, false },
-            { L"", L"Z", L"",                         1.0f,  false, false },
-            { L"", L"E", L"\u20AC",                   1.0f,  false, false },
-            { L"", L"R", L"",                         1.0f,  false, false },
-            { L"", L"T", L"",                         1.0f,  false, false },
-            { L"", L"Y", L"",                         1.0f,  false, false },
-            { L"", L"U", L"",                         1.0f,  false, false },
-            { L"", L"I", L"",                         1.0f,  false, false },
-            { L"", L"O", L"",                         1.0f,  false, false },
-            { L"", L"P", L"",                         1.0f,  false, false },
-            { L"\u00A8", L"^", isBE ? L"[" : L"",     1.0f,  false, false },
-            { isBE ? L"*" : L"\u00A3", L"$", isBE ? L"]" : L"\u00A4", 1.0f, false, false },
-            { L"", L"\u21B5", L"",                    1.3f,  false, true }
+            { L"", L"Tab", L"",                       1.45f, false, true,  0 },
+            { L"", L"A", L"",                         1.0f,  false, false, 0 },
+            { L"", L"Z", L"",                         1.0f,  false, false, 0 },
+            { L"", L"E", L"\u20AC",                   1.0f,  false, false, 0 },
+            { L"", L"R", L"",                         1.0f,  false, false, 0 },
+            { L"", L"T", L"",                         1.0f,  false, false, 0 },
+            { L"", L"Y", L"",                         1.0f,  false, false, 0 },
+            { L"", L"U", L"",                         1.0f,  false, false, 0 },
+            { L"", L"I", L"",                         1.0f,  false, false, 0 },
+            { L"", L"O", L"",                         1.0f,  false, false, 0 },
+            { L"", L"P", L"",                         1.0f,  false, false, 0 },
+            { L"\u00A8", L"^", isBE ? L"[" : L"",     1.0f,  false, false, 0 },
+            { isBE ? L"*" : L"\u00A3", L"$", isBE ? L"]" : L"\u00A4", 1.0f, false, false, 0 },
+            { L"", L"\u21B5", L"",                    1.3f,  false, true,  0 }
         },
         /* Row 3: QSDFGHJKLM */
         {
-            { L"", L"Caps", L"",                      1.75f, false, true },
-            { L"", L"Q", L"",                         1.0f,  false, false },
-            { L"", L"S", L"",                         1.0f,  false, false },
-            { L"", L"D", L"",                         1.0f,  false, false },
-            { L"", L"F", L"",                         1.0f,  false, false },
-            { L"", L"G", L"",                         1.0f,  false, false },
-            { L"", L"H", L"",                         1.0f,  false, false },
-            { L"", L"J", L"",                         1.0f,  false, false },
-            { L"", L"K", L"",                         1.0f,  false, false },
-            { L"", L"L", L"",                         1.0f,  false, false },
-            { L"", L"M", L"",                         1.0f,  false, false },
-            { L"%", L"\u00F9", isBE ? L"\u00B4" : L"", 1.0f, false, false },
-            { isBE ? L"\u00A3" : L"\u00B5", isBE ? L"\u00B5" : L"*", isBE ? L"`" : L"", 1.0f, false, false },
-            { L"", L"Enter", L"",                     1.0f,  false, true }
+            { L"", L"Caps", L"",                      1.75f, false, true,  0 },
+            { L"", L"Q", L"",                         1.0f,  false, false, 0 },
+            { L"", L"S", L"",                         1.0f,  false, false, 0 },
+            { L"", L"D", L"",                         1.0f,  false, false, 0 },
+            { L"", L"F", L"",                         1.0f,  false, false, 0 },
+            { L"", L"G", L"",                         1.0f,  false, false, 0 },
+            { L"", L"H", L"",                         1.0f,  false, false, 0 },
+            { L"", L"J", L"",                         1.0f,  false, false, 0 },
+            { L"", L"K", L"",                         1.0f,  false, false, 0 },
+            { L"", L"L", L"",                         1.0f,  false, false, 0 },
+            { L"", L"M", L"",                         1.0f,  false, false, 0 },
+            { L"%", L"\u00F9", isBE ? L"\u00B4" : L"", 1.0f, false, false, 0 },
+            { isBE ? L"\u00A3" : L"\u00B5", isBE ? L"\u00B5" : L"*", isBE ? L"`" : L"", 1.0f, false, false, 0 },
+            { L"", L"Enter", L"",                     1.0f,  false, true,  0 }
         },
         /* Row 4: ISO <> WXCVBN */
         {
-            { L"", L"Shift", L"",                     1.3f,  false, true },
-            { L">", L"<", isBE ? L"\\" : L"",         1.0f,  false, false },
-            { L"", L"W", L"",                         1.0f,  false, false },
-            { L"", L"X", L"",                         1.0f,  false, false },
-            { L"", L"C", L"",                         1.0f,  false, false },
-            { L"", L"V", L"",                         1.0f,  false, false },
-            { L"", L"B", L"",                         1.0f,  false, false },
-            { L"", L"N", L"",                         1.0f,  false, false },
-            { L"?", L",", L"",                        1.0f,  false, false },
-            { L".", L";", L"",                        1.0f,  false, false },
-            { L"/", L":", L"",                        1.0f,  false, false },
-            { isBE ? L"+" : L"\u00A7", isBE ? L"=" : L"!", isBE ? L"~" : L"", 1.0f, false, false },
-            { L"", L"Shift", L"",                     2.45f, false, true }
+            { L"", L"Shift", L"",                     1.3f,  false, true,  0 },
+            { L">", L"<", isBE ? L"\\" : L"",         1.0f,  false, false, 0 },
+            { L"", L"W", L"",                         1.0f,  false, false, 0 },
+            { L"", L"X", L"",                         1.0f,  false, false, 0 },
+            { L"", L"C", L"",                         1.0f,  false, false, 0 },
+            { L"", L"V", L"",                         1.0f,  false, false, 0 },
+            { L"", L"B", L"",                         1.0f,  false, false, 0 },
+            { L"", L"N", L"",                         1.0f,  false, false, 0 },
+            { L"?", L",", L"",                        1.0f,  false, false, 0 },
+            { L".", L";", L"",                        1.0f,  false, false, 0 },
+            { L"/", L":", L"",                        1.0f,  false, false, 0 },
+            { isBE ? L"+" : L"\u00A7", isBE ? L"=" : L"!", isBE ? L"~" : L"", 1.0f, false, false, 0 },
+            { L"", L"Shift", L"",                     2.45f, false, true,  0 }
         },
         /* Row 5: Bottom modifiers */
         {
-            { L"", L"Ctrl",  L"",                     1.35f, false, true },
-            { L"", L"Win",   L"",                     1.15f, false, true },
-            { L"", L"Alt",   L"",                     1.15f, false, true },
-            { L"", L"",      L"",                     6.1f,  false, false },
-            { L"", L"AltGr", L"",                     1.25f, false, true },
-            { L"", L"Win",   L"",                     1.15f, false, true },
-            { L"", L"Menu",  L"",                     1.15f, false, true },
-            { L"", L"Ctrl",  L"",                     1.45f, false, true }
+            { L"", L"Ctrl",  L"",                     1.35f, false, true,  0 },
+            { L"", L"Win",   L"",                     1.15f, false, true,  0 },
+            { L"", L"Alt",   L"",                     1.15f, false, true,  0 },
+            { L"", L"",      L"",                     6.1f,  false, false, 0 },
+            { L"", L"AltGr", L"",                     1.25f, false, true,  0 },
+            { L"", L"Win",   L"",                     1.15f, false, true,  0 },
+            { L"", L"Menu",  L"",                     1.15f, false, true,  0 },
+            { L"", L"Ctrl",  L"",                     1.45f, false, true,  0 }
         }
     };
 
@@ -168,9 +180,9 @@ static void DrawPreview(HWND hwnd, HDC hdc, const PreviewState& st) {
     const float rowH = (availH - gap * (numRows - 1)) / static_cast<float>(numRows);
 
     Gdiplus::FontFamily fontFam(L"Segoe UI");
-    float baseFontSz = rowH * 0.34f;
+    float baseFontSz  = rowH * 0.34f;
     float smallFontSz = rowH * 0.25f;
-    float modFontSz = rowH * 0.27f;
+    float modFontSz   = rowH * 0.27f;
 
     Gdiplus::Font fontPrimary(&fontFam, baseFontSz, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
     Gdiplus::Font fontHighlight(&fontFam, baseFontSz * 1.12f, Gdiplus::FontStyleBold, Gdiplus::UnitPixel);
@@ -178,11 +190,15 @@ static void DrawPreview(HWND hwnd, HDC hdc, const PreviewState& st) {
     Gdiplus::Font fontMod(&fontFam, modFontSz, Gdiplus::FontStyleRegular, Gdiplus::UnitPixel);
 
     /* Colors */
-    Gdiplus::Color keyFill      = dark ? Gdiplus::Color(255, 48, 52, 60)   : Gdiplus::Color(255, 255, 255, 255);
-    Gdiplus::Color keyModFill   = dark ? Gdiplus::Color(255, 39, 43, 50)   : Gdiplus::Color(255, 241, 244, 248);
-    Gdiplus::Color keyHiFill    = dark ? Gdiplus::Color(255, 28, 126, 62)  : Gdiplus::Color(255, 34, 154, 76);
-    Gdiplus::Color keyBorder    = dark ? Gdiplus::Color(255, 68, 73, 84)   : Gdiplus::Color(255, 198, 204, 214);
-    Gdiplus::Color keyHiBorder  = dark ? Gdiplus::Color(255, 58, 182, 98)  : Gdiplus::Color(255, 24, 125, 60);
+    Gdiplus::Color keyFill         = dark ? Gdiplus::Color(255, 48, 52, 60)   : Gdiplus::Color(255, 255, 255, 255);
+    Gdiplus::Color keyModFill      = dark ? Gdiplus::Color(255, 39, 43, 50)   : Gdiplus::Color(255, 241, 244, 248);
+    Gdiplus::Color keyHiFill       = dark ? Gdiplus::Color(255, 28, 126, 62)  : Gdiplus::Color(255, 34, 154, 76);
+    Gdiplus::Color keyHiHoverFill  = dark ? Gdiplus::Color(255, 36, 152, 76)  : Gdiplus::Color(255, 42, 178, 90);
+    Gdiplus::Color keyOptHoverFill = dark ? Gdiplus::Color(255, 58, 72, 66)   : Gdiplus::Color(255, 224, 245, 232);
+
+    Gdiplus::Color keyBorder       = dark ? Gdiplus::Color(255, 68, 73, 84)   : Gdiplus::Color(255, 198, 204, 214);
+    Gdiplus::Color keyHiBorder     = dark ? Gdiplus::Color(255, 58, 182, 98)  : Gdiplus::Color(255, 24, 125, 60);
+    Gdiplus::Color keyOptBorder    = dark ? Gdiplus::Color(255, 66, 172, 102) : Gdiplus::Color(255, 44, 156, 84);
 
     Gdiplus::Color textPrimary  = dark ? Gdiplus::Color(255, 236, 239, 244) : Gdiplus::Color(255, 28, 32, 38);
     Gdiplus::Color textSec      = dark ? Gdiplus::Color(255, 155, 162, 176) : Gdiplus::Color(255, 108, 116, 128);
@@ -212,6 +228,9 @@ static void DrawPreview(HWND hwnd, HDC hdc, const PreviewState& st) {
     fmtBottomRight.SetAlignment(Gdiplus::StringAlignmentFar);
     fmtBottomRight.SetLineAlignment(Gdiplus::StringAlignmentFar);
 
+    st.rectDegree   = Gdiplus::RectF();
+    st.rectRightKey = Gdiplus::RectF();
+
     for (int r = 0; r < numRows; ++r) {
         const auto& row = rows[r];
         float totalUnits = 0.0f;
@@ -224,13 +243,36 @@ static void DrawPreview(HWND hwnd, HDC hdc, const PreviewState& st) {
 
         for (const auto& k : row) {
             float kw = k.widthUnits * unitW;
+            Gdiplus::RectF keyRect(x, y, kw, rowH);
+            if (k.toggleId == KBD_TOGGLE_DEGREE)   st.rectDegree   = keyRect;
+            if (k.toggleId == KBD_TOGGLE_RIGHTKEY) st.rectRightKey = keyRect;
+
+            const bool isHovered = (k.toggleId != 0 && k.toggleId == st.hoverTarget);
+
             Gdiplus::GraphicsPath kp;
             AddRoundedRectPath(kp, x, y, kw, rowH, 5.0f);
 
-            Gdiplus::SolidBrush kb(k.highlighted ? keyHiFill : (k.isModifier ? keyModFill : keyFill));
-            Gdiplus::Pen bp(k.highlighted ? keyHiBorder : keyBorder, 1.0f);
+            Gdiplus::Color fillCol = keyFill;
+            if (k.highlighted) {
+                fillCol = isHovered ? keyHiHoverFill : keyHiFill;
+            } else if (isHovered) {
+                fillCol = keyOptHoverFill;
+            } else if (k.isModifier) {
+                fillCol = keyModFill;
+            }
+
+            Gdiplus::SolidBrush kb(fillCol);
             g.FillPath(&kb, &kp);
-            g.DrawPath(&bp, &kp);
+
+            if (k.toggleId != 0 && !k.highlighted) {
+                /* Interactive toggleable key (currently OFF): draw green dashed outline */
+                Gdiplus::Pen optPen(keyOptBorder, isHovered ? 1.8f : 1.3f);
+                optPen.SetDashStyle(isHovered ? Gdiplus::DashStyleSolid : Gdiplus::DashStyleDash);
+                g.DrawPath(&optPen, &kp);
+            } else {
+                Gdiplus::Pen bp(k.highlighted ? keyHiBorder : keyBorder, isHovered ? 2.0f : 1.0f);
+                g.DrawPath(&bp, &kp);
+            }
 
             bool hasTop = (k.topLeft && k.topLeft[0] != L'\0');
             bool hasAlt = (k.bottomRight && k.bottomRight[0] != L'\0');
@@ -238,9 +280,8 @@ static void DrawPreview(HWND hwnd, HDC hdc, const PreviewState& st) {
 
             if (k.isModifier || (!hasTop && !hasAlt)) {
                 if (hasBot) {
-                    Gdiplus::RectF rect(x, y, kw, rowH);
                     const Gdiplus::Font* f = k.isModifier ? &fontMod : (k.highlighted ? &fontHighlight : &fontPrimary);
-                    g.DrawString(k.bottomLeft, -1, f, rect, &fmtCenter,
+                    g.DrawString(k.bottomLeft, -1, f, keyRect, &fmtCenter,
                                  k.highlighted ? &brHiMain : &brPrimary);
                 }
             } else {
@@ -285,6 +326,51 @@ static LRESULT CALLBACK PreviewWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
         return 0;
     case WM_ERASEBKGND:
         return 1;
+    case WM_MOUSEMOVE:
+        if (st) {
+            if (!st->trackingLeave) {
+                TRACKMOUSEEVENT tme = { sizeof(tme), TME_LEAVE, hwnd, 0 };
+                TrackMouseEvent(&tme);
+                st->trackingLeave = true;
+            }
+            float mx = static_cast<float>(GET_X_LPARAM(lParam));
+            float my = static_cast<float>(GET_Y_LPARAM(lParam));
+            int hit = HitTestKey(*st, mx, my);
+            if (hit != st->hoverTarget) {
+                st->hoverTarget = hit;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+        }
+        return 0;
+    case WM_MOUSELEAVE:
+        if (st) {
+            st->trackingLeave = false;
+            if (st->hoverTarget != 0) {
+                st->hoverTarget = 0;
+                InvalidateRect(hwnd, nullptr, FALSE);
+            }
+        }
+        return 0;
+    case WM_SETCURSOR:
+        if (st && LOWORD(lParam) == HTCLIENT) {
+            POINT pt;
+            GetCursorPos(&pt);
+            ScreenToClient(hwnd, &pt);
+            int hit = HitTestKey(*st, static_cast<float>(pt.x), static_cast<float>(pt.y));
+            SetCursor(LoadCursorW(nullptr, hit != 0 ? IDC_HAND : IDC_ARROW));
+            return TRUE;
+        }
+        break;
+    case WM_LBUTTONDOWN:
+        if (st) {
+            float mx = static_cast<float>(GET_X_LPARAM(lParam));
+            float my = static_cast<float>(GET_Y_LPARAM(lParam));
+            int hit = HitTestKey(*st, mx, my);
+            if (hit != 0) {
+                SendMessageW(GetParent(hwnd), WM_KBD_TOGGLE_KEY, static_cast<WPARAM>(hit), 0);
+            }
+        }
+        return 0;
     case WM_PAINT: {
         PAINTSTRUCT ps;
         HDC hdc = BeginPaint(hwnd, &ps);
@@ -295,6 +381,7 @@ static LRESULT CALLBACK PreviewWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARA
     default:
         return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
 bool KeyboardPreview::RegisterClass(HINSTANCE hInst) {
@@ -317,13 +404,13 @@ HWND KeyboardPreview::Create(HINSTANCE hInst, HWND parent, int x, int y, int w, 
         hInst, nullptr);
 }
 
-void KeyboardPreview::SetState(HWND hwnd, Variant variant, bool degree, bool underscore, bool darkMode) {
+void KeyboardPreview::SetState(HWND hwnd, Variant variant, bool degree, bool swapRightKey, bool darkMode) {
     auto* st = reinterpret_cast<PreviewState*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
     if (!st) return;
-    st->variant    = variant;
-    st->degree     = degree;
-    st->underscore = underscore;
-    st->darkMode   = darkMode;
+    st->variant      = variant;
+    st->degree       = degree;
+    st->swapRightKey = swapRightKey;
+    st->darkMode     = darkMode;
     InvalidateRect(hwnd, nullptr, FALSE);
 }
 

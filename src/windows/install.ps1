@@ -25,7 +25,9 @@ param(
     [ValidateSet("FR", "BE")]
     [string]$Variant = "FR",
 
-    [switch]$Degree,
+    [switch]$NoDegree,
+    [switch]$SwapRightKey,
+    [switch]$Plus,
     [switch]$Underscore,
     [switch]$LockScreen,
     [switch]$NoActivate
@@ -34,12 +36,15 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$Version = "1.2.0"
+$Version = "1.3.0"
 $ProviderTag = "AZERTY-Digits"
 $RegLayoutsPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layouts"
 $DefaultPreloadPath = "Registry::HKEY_USERS\.DEFAULT\Keyboard Layout\Preload"
 $CurrentPreloadPath = "HKCU:\Keyboard Layout\Preload"
-$KnownDlls = @("kbdazfr.dll", "kbdazfrd.dll", "kbdazbe.dll", "kbdazbed.dll", "kbdazbeu.dll", "kbdazbedu.dll")
+$KnownDlls = @(
+    "kbdazfr.dll", "kbdazfrd.dll", "kbdazfrp.dll", "kbdazfrdp.dll",
+    "kbdazbe.dll", "kbdazbed.dll", "kbdazbeu.dll", "kbdazbedu.dll"
+)
 
 Add-Type -TypeDefinition @"
 using System;
@@ -83,16 +88,16 @@ function Get-NativeArch {
 }
 
 function Get-LayoutSpec {
-    param([string]$Var, [bool]$Deg, [bool]$Und)
+    param([string]$Var, [bool]$Deg, [bool]$RightKey)
     if ($Var -eq "FR") {
-        if ($Deg) {
-            return @{ Dll = "kbdazfrd.dll"; Lang = "040c"; Text = "AZERTY Digits (France)" }
-        }
+        if ($Deg -and $RightKey) { return @{ Dll = "kbdazfrdp.dll"; Lang = "040c"; Text = "AZERTY Digits (France)" } }
+        if ($Deg)                { return @{ Dll = "kbdazfrd.dll";  Lang = "040c"; Text = "AZERTY Digits (France)" } }
+        if ($RightKey)           { return @{ Dll = "kbdazfrp.dll";  Lang = "040c"; Text = "AZERTY Digits (France)" } }
         return @{ Dll = "kbdazfr.dll"; Lang = "040c"; Text = "AZERTY Digits (France)" }
     }
-    if ($Deg -and $Und) { return @{ Dll = "kbdazbedu.dll"; Lang = "080c"; Text = "AZERTY Digits (Belgium)" } }
-    if ($Deg)           { return @{ Dll = "kbdazbed.dll";  Lang = "080c"; Text = "AZERTY Digits (Belgium)" } }
-    if ($Und)           { return @{ Dll = "kbdazbeu.dll";  Lang = "080c"; Text = "AZERTY Digits (Belgium)" } }
+    if ($Deg -and $RightKey) { return @{ Dll = "kbdazbedu.dll"; Lang = "080c"; Text = "AZERTY Digits (Belgium)" } }
+    if ($Deg)                { return @{ Dll = "kbdazbed.dll";  Lang = "080c"; Text = "AZERTY Digits (Belgium)" } }
+    if ($RightKey)           { return @{ Dll = "kbdazbeu.dll";  Lang = "080c"; Text = "AZERTY Digits (Belgium)" } }
     return @{ Dll = "kbdazbe.dll"; Lang = "080c"; Text = "AZERTY Digits (Belgium)" }
 }
 
@@ -212,8 +217,10 @@ function Get-InstalledLayouts {
 
 function Invoke-InstallOrUpdate {
     Assert-Admin
-    $effUnder = ($Variant -eq "BE") -and [bool]$Underscore
-    $spec = Get-LayoutSpec -Var $Variant -Deg ([bool]$Degree) -Und $effUnder
+    $effDegree = -not [bool]$NoDegree
+    $effRight  = [bool]($SwapRightKey -or $Plus -or $Underscore)
+    $spec = Get-LayoutSpec -Var $Variant -Deg $effDegree -RightKey $effRight
+    $targetDll = $spec.Dll.ToLowerInvariant()
     $arch = Get-NativeArch
 
     $nativeSrc = Find-DllPath -ArchSubdir $arch -DllName $spec.Dll
@@ -225,12 +232,13 @@ function Invoke-InstallOrUpdate {
     $needsReboot = $false
     $baseLang = [Convert]::ToUInt32($spec.Lang, 16)
 
-    # Scan existing layouts to allocate unique KLID & Layout Id
+    # Scan existing layouts to allocate unique KLID & Layout Id (rotate KLID if DLL changed)
     $usedKlids = New-Object 'System.Collections.Generic.HashSet[uint32]'
     $usedLids  = New-Object 'System.Collections.Generic.HashSet[uint32]'
     [uint32]$maxLid = 0x00BF
     [uint32]$reuseKlid = 0
     [uint32]$reuseLid  = 0
+    $oldToReplace = @()
 
     foreach ($key in (Get-ChildItem -Path $RegLayoutsPath)) {
         $p = Get-ItemProperty -Path $key.PSPath -ErrorAction SilentlyContinue
@@ -254,11 +262,34 @@ function Invoke-InstallOrUpdate {
 
         if (($kVal -band 0xFFFF) -eq $baseLang) {
             [void]$usedKlids.Add($kVal)
-            if ($isOurs -and $reuseKlid -eq 0) {
-                $reuseKlid = $kVal
-                if ($p.PSObject.Properties["Layout Id"]) {
-                    try { $reuseLid = [Convert]::ToUInt32($p."Layout Id".ToString(), 16) } catch {}
+            if ($isOurs) {
+                if ($file -eq $targetDll -and $reuseKlid -eq 0) {
+                    $reuseKlid = $kVal
+                    if ($p.PSObject.Properties["Layout Id"]) {
+                        try { $reuseLid = [Convert]::ToUInt32($p."Layout Id".ToString(), 16) } catch {}
+                    }
+                } else {
+                    $oldToReplace += [PSCustomObject]@{ KlidHex = $kName.ToLowerInvariant(); File = $file }
                 }
+            }
+        } elseif ($isOurs) {
+            $oldToReplace += [PSCustomObject]@{ KlidHex = $kName.ToLowerInvariant(); File = $file }
+        }
+    }
+
+    foreach ($old in $oldToReplace) {
+        $oldLang = $old.KlidHex.Substring(4, 4)
+        $oldProf = "$oldLang`:$($old.KlidHex)"
+        [void][AzertyNative]::InstallLayoutOrTip($oldProf, [AzertyNative]::ILOT_UNINSTALL)
+        [void][AzertyNative]::InstallLayoutOrTip($oldProf, [AzertyNative]::ILOT_UNINSTALL -bor [AzertyNative]::ILOT_DEFUSER4)
+        Remove-PreloadEntry -RegPath $DefaultPreloadPath -Klid $old.KlidHex
+        Remove-PreloadEntry -RegPath $CurrentPreloadPath -Klid $old.KlidHex
+        Remove-Item -Path (Join-Path $RegLayoutsPath $old.KlidHex) -Recurse -Force -ErrorAction SilentlyContinue
+        if ($old.File -and $old.File -ne $targetDll) {
+            $dummy = $false
+            Remove-DllSafe -Path (Join-Path "$env:SystemRoot\System32" $old.File) -NeedsReboot ([ref]$dummy)
+            if (Test-Path "$env:SystemRoot\SysWOW64") {
+                Remove-DllSafe -Path (Join-Path "$env:SystemRoot\SysWOW64" $old.File) -NeedsReboot ([ref]$dummy)
             }
         }
     }
@@ -303,13 +334,14 @@ function Invoke-InstallOrUpdate {
     New-ItemProperty -Path $subPath -Name "AZERTY-Digits Provider" -Value $ProviderTag -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $subPath -Name "AZERTY-Digits Version" -Value $Version -PropertyType String -Force | Out-Null
     New-ItemProperty -Path $subPath -Name "AZERTY-Digits Variant" -Value $Variant -PropertyType String -Force | Out-Null
-    New-ItemProperty -Path $subPath -Name "AZERTY-Digits Degree" -Value ($(if ($Degree) { "1" } else { "0" })) -PropertyType String -Force | Out-Null
-    New-ItemProperty -Path $subPath -Name "AZERTY-Digits Underscore" -Value ($(if ($effUnder) { "1" } else { "0" })) -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $subPath -Name "AZERTY-Digits Degree" -Value ($(if ($effDegree) { "1" } else { "0" })) -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $subPath -Name "AZERTY-Digits RightKey" -Value ($(if ($effRight) { "1" } else { "0" })) -PropertyType String -Force | Out-Null
+    New-ItemProperty -Path $subPath -Name "AZERTY-Digits Underscore" -Value ($(if ($effRight) { "1" } else { "0" })) -PropertyType String -Force | Out-Null
 
     $profile = "$($spec.Lang):$klidHex"
     if (-not $NoActivate) {
         [void][AzertyNative]::InstallLayoutOrTip($profile, 0)
-        [void][AzertyNative]::LoadKeyboardLayout($klidHex, 0x00000002)
+        [void][AzertyNative]::LoadKeyboardLayout($klidHex, 0x00000003)
     }
 
     if ($LockScreen) {
@@ -395,8 +427,8 @@ switch ($Action) {
         Write-Host "AZERTY-Digits Windows CLI Installer (v$Version)"
         Write-Host ""
         Write-Host "Usage:"
-        Write-Host "  .\install.ps1 install [-Variant FR|BE] [-Degree] [-Underscore] [-LockScreen] [-NoActivate]"
-        Write-Host "  .\install.ps1 update  [-Variant FR|BE] [-Degree] [-Underscore] [-LockScreen]"
+        Write-Host "  .\install.ps1 install [-Variant FR|BE] [-NoDegree] [-Plus|-Underscore|-SwapRightKey] [-LockScreen] [-NoActivate]"
+        Write-Host "  .\install.ps1 update  [-Variant FR|BE] [-NoDegree] [-Plus|-Underscore|-SwapRightKey] [-LockScreen]"
         Write-Host "  .\install.ps1 uninstall"
         Write-Host "  .\install.ps1 status"
         Write-Host "  .\install.ps1 check-update"

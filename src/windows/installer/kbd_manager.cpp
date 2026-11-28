@@ -18,6 +18,7 @@ static constexpr const wchar_t* REG_PROVIDER_VAL = L"AZERTY-Digits Provider";
 static constexpr const wchar_t* REG_VERSION_VAL  = L"AZERTY-Digits Version";
 static constexpr const wchar_t* REG_VARIANT_VAL  = L"AZERTY-Digits Variant";
 static constexpr const wchar_t* REG_DEGREE_VAL   = L"AZERTY-Digits Degree";
+static constexpr const wchar_t* REG_RIGHTKEY_VAL = L"AZERTY-Digits RightKey";
 static constexpr const wchar_t* REG_UNDER_VAL    = L"AZERTY-Digits Underscore";
 static constexpr const wchar_t* PROVIDER_TAG     = L"AZERTY-Digits";
 
@@ -72,6 +73,8 @@ static bool WriteRegString(HKEY hKey, const wchar_t* name, const std::wstring& v
 static bool IsKnownAzertyDll(const std::wstring& dllLower) {
     return dllLower == L"kbdazfr.dll" ||
            dllLower == L"kbdazfrd.dll" ||
+           dllLower == L"kbdazfrp.dll" ||
+           dllLower == L"kbdazfrdp.dll" ||
            dllLower == L"kbdazbe.dll" ||
            dllLower == L"kbdazbed.dll" ||
            dllLower == L"kbdazbeu.dll" ||
@@ -277,7 +280,6 @@ static bool WriteBufferToDest(const void* data, DWORD size, const std::wstring& 
 
     DWORD copyErr = GetLastError();
     if (copyErr == ERROR_SHARING_VIOLATION || copyErr == ERROR_ACCESS_DENIED) {
-        /* DLL is currently mapped by win32k/ctfmon; schedule atomic replacement on reboot */
         if (MoveFileExW(tmpPath.c_str(), destPath.c_str(),
                         MOVEFILE_DELAY_UNTIL_REBOOT | MOVEFILE_REPLACE_EXISTING)) {
             outNeedsReboot = true;
@@ -292,7 +294,6 @@ static bool WriteBufferToDest(const void* data, DWORD size, const std::wstring& 
 
 static bool ExtractOrCopyDll(UINT resId, const wchar_t* subDir, const wchar_t* dllName,
                              const std::wstring& destPath, bool& outNeedsReboot, std::wstring& outErr) {
-    /* First try embedded RCDATA resource */
     HRSRC hRes = FindResourceW(nullptr, MAKEINTRESOURCEW(resId), RT_RCDATA);
     if (hRes) {
         HGLOBAL hMem = LoadResource(nullptr, hRes);
@@ -305,7 +306,6 @@ static bool ExtractOrCopyDll(UINT resId, const wchar_t* subDir, const wchar_t* d
         }
     }
 
-    /* Fallback: look next to executable in layouts/<arch>/<dllName> */
     std::wstring diskPath = GetExeDir() + L"\\layouts\\" + subDir + L"\\" + dllName;
     if (GetFileAttributesW(diskPath.c_str()) != INVALID_FILE_ATTRIBUTES) {
         if (CopyFileW(diskPath.c_str(), destPath.c_str(), FALSE)) {
@@ -340,21 +340,27 @@ static void DeleteDllSafe(const std::wstring& path, bool& outNeedsReboot) {
     }
 }
 
-LayoutSpec GetLayoutSpec(Variant variant, bool degree, bool underscore) {
+LayoutSpec GetLayoutSpec(Variant variant, bool degree, bool swapRightKey) {
     if (variant == Variant::FrenchPC) {
+        if (degree && swapRightKey) {
+            return { L"kbdazfrdp.dll", L"040c", L"AZERTY Digits (France)", IDR_DLL_FR_DEG_PLUS, IDR_WOW64_FR_DEG_PLUS };
+        }
         if (degree) {
             return { L"kbdazfrd.dll", L"040c", L"AZERTY Digits (France)", IDR_DLL_FR_DEG, IDR_WOW64_FR_DEG };
+        }
+        if (swapRightKey) {
+            return { L"kbdazfrp.dll", L"040c", L"AZERTY Digits (France)", IDR_DLL_FR_PLUS, IDR_WOW64_FR_PLUS };
         }
         return { L"kbdazfr.dll", L"040c", L"AZERTY Digits (France)", IDR_DLL_FR, IDR_WOW64_FR };
     }
     /* Belgian PC */
-    if (degree && underscore) {
+    if (degree && swapRightKey) {
         return { L"kbdazbedu.dll", L"080c", L"AZERTY Digits (Belgium)", IDR_DLL_BE_DEG_UND, IDR_WOW64_BE_DEG_UND };
     }
     if (degree) {
         return { L"kbdazbed.dll", L"080c", L"AZERTY Digits (Belgium)", IDR_DLL_BE_DEG, IDR_WOW64_BE_DEG };
     }
-    if (underscore) {
+    if (swapRightKey) {
         return { L"kbdazbeu.dll", L"080c", L"AZERTY Digits (Belgium)", IDR_DLL_BE_UND, IDR_WOW64_BE_UND };
     }
     return { L"kbdazbe.dll", L"080c", L"AZERTY Digits (Belgium)", IDR_DLL_BE, IDR_WOW64_BE };
@@ -414,9 +420,15 @@ InstallStatus QueryInstallStatus() {
             }
 
             std::wstring degStr = ReadRegString(hSub, REG_DEGREE_VAL);
-            std::wstring undStr = ReadRegString(hSub, REG_UNDER_VAL);
-            st.degree = (degStr == L"1") || (fileLower == L"kbdazfrd.dll" || fileLower == L"kbdazbed.dll" || fileLower == L"kbdazbedu.dll");
-            st.underscore = (undStr == L"1") || (fileLower == L"kbdazbeu.dll" || fileLower == L"kbdazbedu.dll");
+            std::wstring rkStr  = ReadRegString(hSub, REG_RIGHTKEY_VAL);
+            if (rkStr.empty()) rkStr = ReadRegString(hSub, REG_UNDER_VAL);
+
+            st.degree = (degStr == L"1") ||
+                        (fileLower == L"kbdazfrd.dll" || fileLower == L"kbdazfrdp.dll" ||
+                         fileLower == L"kbdazbed.dll" || fileLower == L"kbdazbedu.dll");
+            st.swapRightKey = (rkStr == L"1") ||
+                              (fileLower == L"kbdazfrp.dll" || fileLower == L"kbdazfrdp.dll" ||
+                               fileLower == L"kbdazbeu.dll" || fileLower == L"kbdazbedu.dll");
 
             st.lockScreenEnabled = IsKlidInPreload(HKEY_USERS, L".DEFAULT\\Keyboard Layout\\Preload", st.klid);
             RegCloseKey(hSub);
@@ -429,6 +441,27 @@ InstallStatus QueryInstallStatus() {
     return st;
 }
 
+void ActivateLayoutInSession(const std::wstring& oldKlid,
+                             const std::wstring& newKlid,
+                             bool activateNew) {
+    if (!oldKlid.empty() && oldKlid != newKlid && oldKlid.size() == 8) {
+        std::wstring oldLang = oldKlid.substr(4, 4);
+        std::wstring oldProf = oldLang + L":" + oldKlid;
+        CallInstallLayoutOrTip(oldProf, ILOT_UNINSTALL);
+        RemoveKlidFromPreload(HKEY_CURRENT_USER, L"Keyboard Layout\\Preload", oldKlid);
+    }
+
+    if (activateNew && !newKlid.empty() && newKlid.size() == 8) {
+        std::wstring newLang = newKlid.substr(4, 4);
+        std::wstring newProf = newLang + L":" + newKlid;
+        CallInstallLayoutOrTip(newProf, 0);
+        HKL hkl = LoadKeyboardLayoutW(newKlid.c_str(), KLF_SUBSTITUTE_OK | KLF_ACTIVATE);
+        if (hkl) {
+            ActivateKeyboardLayout(hkl, KLF_SETFORPROCESS);
+        }
+    }
+}
+
 bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& outNeedsReboot) {
     outNeedsReboot = false;
     if (!IsProcessElevated()) {
@@ -436,12 +469,11 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
         return false;
     }
 
-    const bool effectiveUnderscore = (opts.variant == Variant::BelgianPC) && opts.underscore;
-    LayoutSpec spec = GetLayoutSpec(opts.variant, opts.degree, effectiveUnderscore);
+    LayoutSpec spec = GetLayoutSpec(opts.variant, opts.degree, opts.swapRightKey);
+    std::wstring targetDllLower = ToLower(spec.dllName);
     DWORD baseLang = 0;
     ParseHexU32(spec.baseLangHex, baseLang);
 
-    /* Step 1: Enumerate HKLM Keyboard Layouts to find existing AZERTY-Digits entries & allocate unique KLID + Layout Id */
     HKEY hLayouts = nullptr;
     LONG rc = RegOpenKeyExW(HKEY_LOCAL_MACHINE, REG_KBD_LAYOUTS, 0,
                             KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE | KEY_CREATE_SUB_KEY | DELETE | KEY_WOW64_64KEY,
@@ -453,11 +485,17 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
 
     std::set<DWORD> usedKlidsForLang;
     std::set<DWORD> usedLayoutIds;
-    DWORD maxLayoutId = 0x00BF; /* Start custom IDs safely above built-in layouts if none higher */
+    DWORD maxLayoutId = 0x00BF;
 
     DWORD reuseKlid = 0;
     DWORD reuseLayoutId = 0;
-    std::vector<std::pair<std::wstring, std::wstring>> oldOtherEntries; /* (klid, dll) of different base language */
+
+    struct OldEntry {
+        std::wstring klidHex;
+        DWORD        klidVal;
+        std::wstring dllLower;
+    };
+    std::vector<OldEntry> oldEntriesToReplace;
 
     DWORD idx = 0;
     wchar_t subName[64];
@@ -487,34 +525,51 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
 
         if ((klidVal & 0xFFFF) == baseLang) {
             usedKlidsForLang.insert(klidVal);
-            if (isOurs && reuseKlid == 0) {
-                reuseKlid = klidVal;
-                reuseLayoutId = lidVal;
+            /*
+             * CRITICAL: Windows win32k.sys caches KLID -> DLL in memory for the current session.
+             * Only reuse an existing KLID if the exact same DLL filename is being re-installed.
+             * Whenever the user changes options (e.g. toggling degree or +/= or _/-), unregister
+             * the old KLID and allocate a brand-new KLID so Windows loads the new DLL immediately!
+             */
+            if (isOurs) {
+                if (fileLower == targetDllLower && reuseKlid == 0) {
+                    reuseKlid = klidVal;
+                    reuseLayoutId = lidVal;
+                } else {
+                    oldEntriesToReplace.push_back({ ToLower(subName), klidVal, fileLower });
+                }
             }
         } else if (isOurs) {
-            oldOtherEntries.push_back({ ToLower(subName), fileLower });
+            oldEntriesToReplace.push_back({ ToLower(subName), klidVal, fileLower });
         }
 
         RegCloseKey(hSub);
     }
 
-    /* Clean up any previously installed AZERTY-Digits of the OTHER variant (e.g. switching FR <-> BE) */
-    for (const auto& old : oldOtherEntries) {
-        std::wstring oldLang = old.first.size() == 8 ? old.first.substr(4, 4) : L"040c";
-        std::wstring prof = oldLang + L":" + old.first;
+    /* Unregister & clean up any old AZERTY-Digits entries whose DLL or variant changed */
+    std::wstring sys32Dir = GetSystem32Dir();
+    std::wstring wowDir   = GetSysWow64Dir();
+    for (const auto& old : oldEntriesToReplace) {
+        std::wstring oldLang = old.klidHex.size() == 8 ? old.klidHex.substr(4, 4) : L"040c";
+        std::wstring prof = oldLang + L":" + old.klidHex;
         CallInstallLayoutOrTip(prof, ILOT_UNINSTALL);
         CallInstallLayoutOrTip(prof, ILOT_UNINSTALL | ILOT_DEFUSER4);
-        RemoveKlidFromPreload(HKEY_USERS, L".DEFAULT\\Keyboard Layout\\Preload", old.first);
-        RemoveKlidFromPreload(HKEY_CURRENT_USER, L"Keyboard Layout\\Preload", old.first);
-        RegDeleteKeyExW(hLayouts, old.first.c_str(), KEY_WOW64_64KEY, 0);
-        if (!old.second.empty() && old.second != ToLower(spec.dllName)) {
-            DeleteDllSafe(GetSystem32Dir() + L"\\" + old.second, outNeedsReboot);
-            std::wstring wowDir = GetSysWow64Dir();
-            if (!wowDir.empty()) DeleteDllSafe(wowDir + L"\\" + old.second, outNeedsReboot);
+        RemoveKlidFromPreload(HKEY_USERS, L".DEFAULT\\Keyboard Layout\\Preload", old.klidHex);
+        RemoveKlidFromPreload(HKEY_CURRENT_USER, L"Keyboard Layout\\Preload", old.klidHex);
+        RegDeleteKeyExW(hLayouts, old.klidHex.c_str(), KEY_WOW64_64KEY, 0);
+
+        /* Keep old.klidVal in usedKlidsForLang so we do NOT immediately reuse a cached KLID */
+        if ((old.klidVal & 0xFFFF) == baseLang) {
+            usedKlidsForLang.insert(old.klidVal);
+        }
+        if (!old.dllLower.empty() && old.dllLower != targetDllLower) {
+            bool ignoredReboot = false;
+            DeleteDllSafe(sys32Dir + L"\\" + old.dllLower, ignoredReboot);
+            if (!wowDir.empty()) DeleteDllSafe(wowDir + L"\\" + old.dllLower, ignoredReboot);
         }
     }
 
-    /* Allocate KLID (a000<lang> .. afff<lang>) */
+    /* Allocate KLID (a000<lang> .. afff<lang>), skipping any in-use or just-replaced KLID */
     DWORD finalKlid = reuseKlid;
     if (finalKlid == 0) {
         for (DWORD prefix = 0xA0000000; prefix < 0xB0000000; prefix += 0x00010000) {
@@ -541,9 +596,8 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
         finalLayoutId = cand;
     }
 
-    /* Step 2: Copy native DLL to System32 */
-    std::wstring dllLower = ToLower(spec.dllName);
-    std::wstring sys32Dest = GetSystem32Dir() + L"\\" + dllLower;
+    /* Copy native DLL to System32 */
+    std::wstring sys32Dest = sys32Dir + L"\\" + targetDllLower;
 #if defined(_M_ARM64) || defined(__aarch64__)
     const wchar_t* nativeArchSubdir = L"arm64";
 #elif defined(_WIN64)
@@ -552,19 +606,17 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
     const wchar_t* nativeArchSubdir = L"x86";
 #endif
 
-    if (!ExtractOrCopyDll(spec.nativeResId, nativeArchSubdir, dllLower.c_str(),
+    if (!ExtractOrCopyDll(spec.nativeResId, nativeArchSubdir, targetDllLower.c_str(),
                           sys32Dest, outNeedsReboot, outMessage)) {
         RegCloseKey(hLayouts);
         return false;
     }
 
-    /* Step 3: On 64-bit x64 Windows, also install WOW64 32-bit DLL to SysWOW64 for 32-bit apps */
-    std::wstring wowDir = GetSysWow64Dir();
+    /* On 64-bit x64 Windows, also install WOW64 32-bit DLL to SysWOW64 for 32-bit apps */
     if (!wowDir.empty()) {
-        std::wstring wowDest = wowDir + L"\\" + dllLower;
+        std::wstring wowDest = wowDir + L"\\" + targetDllLower;
         std::wstring wowErr;
-        /* Best-effort on ARM64 where WOW64 DLL may not be embedded; strict on x64 */
-        bool wowOk = ExtractOrCopyDll(spec.wow64ResId, L"wow64", dllLower.c_str(),
+        bool wowOk = ExtractOrCopyDll(spec.wow64ResId, L"wow64", targetDllLower.c_str(),
                                       wowDest, outNeedsReboot, wowErr);
 #if defined(_M_AMD64) || defined(__x86_64__)
         if (!wowOk) {
@@ -577,7 +629,7 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
 #endif
     }
 
-    /* Step 4: Register KLID in HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layouts\<KLID> */
+    /* Register KLID in HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layouts\<KLID> */
     std::wstring klidHex = FormatHex(finalKlid, 8);
     std::wstring lidHex  = FormatHex(finalLayoutId, 4);
 
@@ -590,9 +642,9 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
         return false;
     }
 
-    std::wstring displayName = L"@%SystemRoot%\\system32\\" + dllLower + L",-1000";
+    std::wstring displayName = L"@%SystemRoot%\\system32\\" + targetDllLower + L",-1000";
     bool regOk = true;
-    regOk &= WriteRegString(hSub, L"Layout File", dllLower);
+    regOk &= WriteRegString(hSub, L"Layout File", targetDllLower);
     regOk &= WriteRegString(hSub, L"Layout Text", spec.layoutText);
     regOk &= WriteRegString(hSub, L"Layout Display Name", displayName, REG_EXPAND_SZ);
     regOk &= WriteRegString(hSub, L"Layout Id", lidHex);
@@ -600,7 +652,8 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
     regOk &= WriteRegString(hSub, REG_VERSION_VAL, AZERTY_VERSION_WSTR);
     regOk &= WriteRegString(hSub, REG_VARIANT_VAL, opts.variant == Variant::BelgianPC ? L"BE" : L"FR");
     regOk &= WriteRegString(hSub, REG_DEGREE_VAL, opts.degree ? L"1" : L"0");
-    regOk &= WriteRegString(hSub, REG_UNDER_VAL, effectiveUnderscore ? L"1" : L"0");
+    regOk &= WriteRegString(hSub, REG_RIGHTKEY_VAL, opts.swapRightKey ? L"1" : L"0");
+    regOk &= WriteRegString(hSub, REG_UNDER_VAL, opts.swapRightKey ? L"1" : L"0");
     RegCloseKey(hSub);
 
     if (!regOk) {
@@ -608,14 +661,15 @@ bool InstallLayout(const InstallOptions& opts, std::wstring& outMessage, bool& o
         return false;
     }
 
-    /* Step 5: Activate for current user via input.dll InstallLayoutOrTip & LoadKeyboardLayout */
+    /* Activate for current user */
     std::wstring profileSpec = std::wstring(spec.baseLangHex) + L":" + klidHex;
     if (opts.activateNow) {
         CallInstallLayoutOrTip(profileSpec, 0);
-        LoadKeyboardLayoutW(klidHex.c_str(), KLF_SUBSTITUTE_OK);
+        HKL hkl = LoadKeyboardLayoutW(klidHex.c_str(), KLF_SUBSTITUTE_OK | KLF_ACTIVATE);
+        if (hkl) ActivateKeyboardLayout(hkl, KLF_SETFORPROCESS);
     }
 
-    /* Step 6: Configure Welcome screen & Lock screen (.DEFAULT profile) */
+    /* Configure Welcome screen & Lock screen (.DEFAULT profile) */
     if (opts.lockScreen) {
         CallInstallLayoutOrTip(profileSpec, ILOT_DEFUSER4);
         AddKlidToPreload(HKEY_USERS, L".DEFAULT\\Keyboard Layout\\Preload", klidHex);
@@ -686,9 +740,8 @@ bool UninstallLayouts(std::wstring& outMessage, bool& outNeedsReboot) {
 
     RegCloseKey(hLayouts);
 
-    /* Also clean up any leftover DLLs from previous versions */
     const wchar_t* allDlls[] = {
-        L"kbdazfr.dll", L"kbdazfrd.dll",
+        L"kbdazfr.dll", L"kbdazfrd.dll", L"kbdazfrp.dll", L"kbdazfrdp.dll",
         L"kbdazbe.dll", L"kbdazbed.dll", L"kbdazbeu.dll", L"kbdazbedu.dll"
     };
     for (const wchar_t* d : allDlls) {
@@ -731,7 +784,7 @@ static std::wstring Utf8ToWide(const std::string& s) {
 bool CheckForUpdates(std::wstring& outLatestTag, std::wstring& outHtmlUrl,
                      bool& outIsNewer, std::wstring& outError) {
     outIsNewer = false;
-    HINTERNET hSession = WinHttpOpen(L"AZERTY-Digits-Windows/1.2.0",
+    HINTERNET hSession = WinHttpOpen(L"AZERTY-Digits-Windows/1.3.0",
                                      WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
                                      WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!hSession) {

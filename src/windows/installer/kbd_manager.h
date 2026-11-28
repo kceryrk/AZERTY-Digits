@@ -12,11 +12,11 @@ enum class Variant {
 };
 
 struct InstallOptions {
-    Variant variant     = Variant::FrenchPC;
-    bool    degree      = false;
-    bool    underscore  = false;
-    bool    lockScreen  = true;
-    bool    activateNow = true;
+    Variant variant      = Variant::FrenchPC;
+    bool    degree       = true;   /* ON by default so ( and ) share Shift level */
+    bool    swapRightKey = false;  /* FR: +/= swap, BE: _/- swap */
+    bool    lockScreen   = true;
+    bool    activateNow  = true;
 };
 
 struct InstallStatus {
@@ -27,8 +27,8 @@ struct InstallStatus {
     std::wstring layoutText;
     bool         lockScreenEnabled = false;
     Variant      variant           = Variant::FrenchPC;
-    bool         degree            = false;
-    bool         underscore        = false;
+    bool         degree            = true;
+    bool         swapRightKey      = false;
 };
 
 struct LayoutSpec {
@@ -39,7 +39,7 @@ struct LayoutSpec {
     UINT           wow64ResId;
 };
 
-LayoutSpec GetLayoutSpec(Variant variant, bool degree, bool underscore);
+LayoutSpec GetLayoutSpec(Variant variant, bool degree, bool swapRightKey);
 
 bool IsProcessElevated();
 
@@ -51,6 +51,11 @@ bool InstallLayout(const InstallOptions& opts,
 
 bool UninstallLayouts(std::wstring& outMessage,
                       bool& outNeedsReboot);
+
+/* Synchronize the current non-elevated desktop session after an elevated install/uninstall */
+void ActivateLayoutInSession(const std::wstring& oldKlid,
+                             const std::wstring& newKlid,
+                             bool activateNew);
 
 bool CheckForUpdates(std::wstring& outLatestTag,
                      std::wstring& outHtmlUrl,

@@ -60,6 +60,8 @@ if ($LASTEXITCODE -ne 0) { throw "Failed to generate app.ico" }
 $variants = @(
     @{ Name = "kbdazfr";   Src = "kbd_fr.c"; Id = 1; Defs = "" },
     @{ Name = "kbdazfrd";  Src = "kbd_fr.c"; Id = 2; Defs = "/DOPT_DEGREE" },
+    @{ Name = "kbdazfrp";  Src = "kbd_fr.c"; Id = 7; Defs = "/DOPT_PLUS" },
+    @{ Name = "kbdazfrdp"; Src = "kbd_fr.c"; Id = 8; Defs = "/DOPT_DEGREE /DOPT_PLUS" },
     @{ Name = "kbdazbe";   Src = "kbd_be.c"; Id = 3; Defs = "" },
     @{ Name = "kbdazbed";  Src = "kbd_be.c"; Id = 4; Defs = "/DOPT_DEGREE" },
     @{ Name = "kbdazbeu";  Src = "kbd_be.c"; Id = 5; Defs = "/DOPT_UNDERSCORE" },

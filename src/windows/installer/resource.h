@@ -2,10 +2,10 @@
 #define AZERTY_INSTALLER_RESOURCE_H
 
 #define AZERTY_VERSION_MAJOR 1
-#define AZERTY_VERSION_MINOR 2
+#define AZERTY_VERSION_MINOR 3
 #define AZERTY_VERSION_PATCH 0
-#define AZERTY_VERSION_STR   "1.2.0"
-#define AZERTY_VERSION_WSTR  L"1.2.0"
+#define AZERTY_VERSION_STR   "1.3.0"
+#define AZERTY_VERSION_WSTR  L"1.3.0"
 
 #define IDI_APP_ICON         101
 
@@ -16,20 +16,24 @@
 #define IDR_DLL_BE_DEG       204
 #define IDR_DLL_BE_UND       205
 #define IDR_DLL_BE_DEG_UND   206
+#define IDR_DLL_FR_PLUS      207
+#define IDR_DLL_FR_DEG_PLUS  208
 
 /* Embedded WOW64 (32-bit for SysWOW64) keyboard layout DLL resources */
-#define IDR_WOW64_FR         301
-#define IDR_WOW64_FR_DEG     302
-#define IDR_WOW64_BE         303
-#define IDR_WOW64_BE_DEG     304
-#define IDR_WOW64_BE_UND     305
-#define IDR_WOW64_BE_DEG_UND 306
+#define IDR_WOW64_FR          301
+#define IDR_WOW64_FR_DEG      302
+#define IDR_WOW64_BE          303
+#define IDR_WOW64_BE_DEG      304
+#define IDR_WOW64_BE_UND      305
+#define IDR_WOW64_BE_DEG_UND  306
+#define IDR_WOW64_FR_PLUS     307
+#define IDR_WOW64_FR_DEG_PLUS 308
 
 /* Control IDs */
 #define IDC_LANG_TOGGLE      1001
 #define IDC_VARIANT_COMBO    1002
 #define IDC_CHK_DEGREE       1003
-#define IDC_CHK_UNDERSCORE   1004
+#define IDC_CHK_RIGHTKEY     1004
 #define IDC_CHK_LOCKSCREEN   1005
 #define IDC_CHK_ACTIVATE     1006
 #define IDC_BTN_INSTALL      1007
@@ -39,5 +43,10 @@
 #define IDC_BTN_KOFI         1011
 #define IDC_KBD_PREVIEW      1012
 #define IDC_STATUS_LABEL     1013
+
+/* Custom window message sent by KeyboardPreview when user clicks a toggleable key */
+#define WM_KBD_TOGGLE_KEY    (WM_APP + 1)
+#define KBD_TOGGLE_DEGREE    1
+#define KBD_TOGGLE_RIGHTKEY  2
 
 #endif /* AZERTY_INSTALLER_RESOURCE_H */

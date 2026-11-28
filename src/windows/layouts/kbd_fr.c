@@ -20,6 +20,16 @@ KBD_DATA_SEG
   #define KEY_OEM4_SHIFT 0x00B0 /* ° */
 #endif
 
+#ifdef OPT_PLUS
+  #define KEY_PLUS_ATTR  0
+  #define KEY_PLUS_BASE  L'+'
+  #define KEY_PLUS_SHIFT L'='
+#else
+  #define KEY_PLUS_ATTR  CAPLOK
+  #define KEY_PLUS_BASE  L'='
+  #define KEY_PLUS_SHIFT L'+'
+#endif
+
 /* --------------------------------------------------------------------------
  * Scan Code -> Virtual Key table (Standard Windows French AZERTY / KBDFR)
  * -------------------------------------------------------------------------- */
@@ -213,8 +223,8 @@ KBD_DATA VK_TO_WCHARS4 aVkToWch4[] = {
     { '7',           0,      { L'7',           0x00E8,         WCH_NONE, WCH_DEAD } }, /* 7 è ` */
     { VK__none_,     0,      { WCH_NONE,       WCH_NONE,       WCH_NONE, L'`'     } },
     { '0',           0,      { L'0',           0x00E0,         0x0000,   L'@'     } }, /* 0 à @ */
-    { VK_OEM_4,      0,      { KEY_OEM4_BASE,  KEY_OEM4_SHIFT, WCH_NONE, L']'     } }, /* ) ° ] */
-    { VK_OEM_PLUS,   CAPLOK, { L'=',           L'+',           WCH_NONE, L'}'     } },
+    { VK_OEM_4,      0,              { KEY_OEM4_BASE,  KEY_OEM4_SHIFT, WCH_NONE, L']'     } }, /* ) ° ] */
+    { VK_OEM_PLUS,   KEY_PLUS_ATTR,  { KEY_PLUS_BASE,  KEY_PLUS_SHIFT, WCH_NONE, L'}'     } }, /* = + } */
     { 'E',           CAPLOK, { L'e',           L'E',           WCH_NONE, 0x20AC   } }, /* e E € */
     { VK_OEM_1,      CAPLOK, { L'$',           0x00A3,         0x001D,   0x00A4   } }, /* $ £ ¤ */
     { 0,             0,      { 0,              0,              0,        0        } }

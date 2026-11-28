@@ -21,7 +21,7 @@ SYSTEM_DLLS = {
 }
 
 EXPECTED_DLLS = [
-    "kbdazfr.dll", "kbdazfrd.dll",
+    "kbdazfr.dll", "kbdazfrd.dll", "kbdazfrp.dll", "kbdazfrdp.dll",
     "kbdazbe.dll", "kbdazbed.dll", "kbdazbeu.dll", "kbdazbedu.dll",
 ]
 
@@ -133,18 +133,22 @@ def verify_kbd_dll(path: str, expect_pe64: bool) -> None:
     # Verify compiled VK_TO_WCHARS entries for '1'..'0' map digits unshifted & symbols shifted
     raw = pe["raw"]
     name = os.path.basename(path)
-    # Key '2': Attr=0, Base='2', Shift=0x00e9 ('é')
     assert struct.pack("<BBHH", ord("2"), 0, ord("2"), 0x00E9) in raw, f"{name}: missing direct digit 2 -> é"
-    # Key '0': Attr=0, Base='0', Shift=0x00e0 ('à')
     assert struct.pack("<BBHH", ord("0"), 0, ord("0"), 0x00E0) in raw, f"{name}: missing direct digit 0 -> à"
 
     # Verify VK_OEM_4 (0xDB) degree toggle
-    if name in ("kbdazfrd.dll", "kbdazbed.dll", "kbdazbedu.dll"):
+    if name in ("kbdazfrd.dll", "kbdazfrdp.dll", "kbdazbed.dll", "kbdazbedu.dll"):
         assert struct.pack("<BBHH", 0xDB, 0, 0x00B0, ord(")")) in raw, f"{name}: OPT_DEGREE not active"
     else:
         assert struct.pack("<BBHH", 0xDB, 0, ord(")"), 0x00B0) in raw, f"{name}: default ) / ° missing"
 
-    # Verify VK_OEM_MINUS (0xBD) underscore toggle on Belgian
+    # Verify VK_OEM_PLUS (0xBB) plus toggle on French PC
+    if name in ("kbdazfrp.dll", "kbdazfrdp.dll"):
+        assert struct.pack("<BBHH", 0xBB, 0, ord("+"), ord("=")) in raw, f"{name}: OPT_PLUS not active"
+    elif name in ("kbdazfr.dll", "kbdazfrd.dll"):
+        assert struct.pack("<BBHH", 0xBB, 1, ord("="), ord("+")) in raw, f"{name}: default = / + missing"
+
+    # Verify VK_OEM_MINUS (0xBD) underscore toggle on Belgian PC
     if name in ("kbdazbeu.dll", "kbdazbedu.dll"):
         assert struct.pack("<BBHH", 0xBD, 0, ord("_"), ord("-")) in raw, f"{name}: OPT_UNDERSCORE not active"
     elif name in ("kbdazbe.dll", "kbdazbed.dll"):
@@ -167,7 +171,7 @@ def main() -> None:
             verify_kbd_dll(dll_path, is64)
             checked += 1
 
-    assert checked >= 6, f"Expected at least 6 built DLLs, found {checked}"
+    assert checked >= 8, f"Expected at least 8 built DLLs, found {checked}"
     print(f"OK: verified {checked} keyboard layout DLLs (zero imports, KbdLayerDescriptor export, verified key tables)")
 
     exe_path = os.path.join(dist_dir, "AZERTY-Digits-Installer.exe")
@@ -177,9 +181,9 @@ def main() -> None:
         assert pe["subsystem"] == 2, f"Installer must be Windows GUI subsystem (2), got {pe['subsystem']}"
         bad_imports = [i for i in pe["imports"] if i not in SYSTEM_DLLS and not i.startswith("api-ms-win-")]
         assert not bad_imports, f"Installer has non-system DLL dependencies: {bad_imports}"
-        expected_ids = [201, 202, 203, 204, 205, 206, 301, 302, 303, 304, 305, 306]
+        expected_ids = [201, 202, 203, 204, 205, 206, 207, 208, 301, 302, 303, 304, 305, 306, 307, 308]
         assert pe["rcdata_ids"] == expected_ids, f"Unexpected embedded RCDATA IDs: {pe['rcdata_ids']}"
-        print(f"OK: verified AZERTY-Digits-Installer.exe (GUI PE64, {os.path.getsize(exe_path)//1024} KB, 12 embedded layout DLLs, system-only imports)")
+        print(f"OK: verified AZERTY-Digits-Installer.exe (GUI PE64, {os.path.getsize(exe_path)//1024} KB, 16 embedded layout DLLs, system-only imports)")
 
 
 if __name__ == "__main__":

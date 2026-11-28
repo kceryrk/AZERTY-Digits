@@ -12,7 +12,7 @@ public:
 
     static HWND Create(HINSTANCE hInst, HWND parent, int x, int y, int w, int h, int ctrlId);
 
-    static void SetState(HWND hwnd, Variant variant, bool degree, bool underscore, bool darkMode);
+    static void SetState(HWND hwnd, Variant variant, bool degree, bool swapRightKey, bool darkMode);
 };
 
 } /* namespace AzertyWin */

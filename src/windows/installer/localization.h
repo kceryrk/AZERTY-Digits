@@ -67,8 +67,8 @@ public:
 
     static const wchar_t* previewLegend() {
         return isFR()
-            ? L"Vert : chiffres directs sans Maj.  Haut-gauche : avec Maj.  Bas-droite : avec AltGr."
-            : L"Green: direct digits without Shift.  Top-left: with Shift.  Bottom-right: with AltGr.";
+            ? L"Vert : chiffres directs / touches invers\u00E9es. Cliquez sur \u00B0/) ou +/= (_/-) dans l'aper\u00E7u pour les basculer."
+            : L"Green: direct digits / swapped keys. Click \u00B0/) or +/= (_/-) directly on the preview to toggle them.";
     }
 
     static const wchar_t* optionsTitle() {
@@ -77,14 +77,20 @@ public:
 
     static const wchar_t* optDegree() {
         return isFR()
-            ? L"Placer \u00B0 sans Maj sur la touche ) / \u00B0 (pour que ( et ) soient tous deux avec Maj)"
-            : L"Put \u00B0 on base layer of ) / \u00B0 key (so ( and ) share the Shift level)";
+            ? L"Inverser ) et \u00B0 (taper \u00B0 sans Maj et ) avec Maj, comme la parenth\u00E8se ()"
+            : L"Swap ) and \u00B0 (type \u00B0 without Shift and ) with Shift, matching ( on Shift)";
     }
 
-    static const wchar_t* optUnderscore() {
+    static const wchar_t* optRightKeyFR() {
         return isFR()
-            ? L"Placer _ sans Maj sur la touche - / _ (Belge uniquement, Maj donne -)"
-            : L"Put _ on base layer of - / _ key (Belgian only, Shift gives -)";
+            ? L"Inverser = et + (taper + sans Maj et = avec Maj, AltGr donne toujours })"
+            : L"Swap = and + (type + without Shift and = with Shift, AltGr still gives })";
+    }
+
+    static const wchar_t* optRightKeyBE() {
+        return isFR()
+            ? L"Inverser - et _ (taper _ sans Maj et - avec Maj)"
+            : L"Swap - and _ (type _ without Shift and - with Shift)";
     }
 
     static const wchar_t* optLockScreen() {
@@ -95,8 +101,8 @@ public:
 
     static const wchar_t* optActivateNow() {
         return isFR()
-            ? L"Ajouter automatiquement la disposition \u00E0 votre liste de claviers (Win + Espace)"
-            : L"Automatically add the layout to your keyboard list (Win + Space)";
+            ? L"Ajouter et activer automatiquement la disposition (Win + Espace)"
+            : L"Automatically add and activate the layout (Win + Space)";
     }
 
     static const wchar_t* btnInstall() {
@@ -175,8 +181,8 @@ public:
 
     static const wchar_t* msgUpToDate() {
         return isFR()
-            ? L"Vous utilisez d\u00E9j\u00E0 la derni\u00E8re version (v1.2.0)."
-            : L"You are already using the latest version (v1.2.0).";
+            ? L"Vous utilisez d\u00E9j\u00E0 la derni\u00E8re version (v1.3.0)."
+            : L"You are already using the latest version (v1.3.0).";
     }
 
     static std::wstring msgUpdateAvailable(const std::wstring& latest) {
