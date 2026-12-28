@@ -126,7 +126,7 @@ final class L10n {
             : "After installing, log out and back in, add \"AZERTY Digits (badge)\" in Keyboard Settings > Input Sources > + > French, then click Allow."
     }
 
-    static func pillInstalled(ver: String) -> String { isFR ? "Installé · v\(ver)" : "Installed · v\(ver)" }
+    static func pillInstalled(ver: String) -> String { isFR ? "v\(ver) · Installé" : "v\(ver) · Installed" }
     static var pillNotInstalled: String { isFR ? "Non installé" : "Not installed" }
 
     static var badgeHollow: String { isFR ? "Contour" : "Hollow" }

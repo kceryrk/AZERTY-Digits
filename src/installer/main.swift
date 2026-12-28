@@ -1200,7 +1200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func refreshInstallState() {
         installButton.title = isInstalledAtTarget ? L10n.updateButton : L10n.installButton
         uninstallButton.isHidden = !isInstalledAnywhere && !BadgeHelper.isInstalled
-        statusPill.show(isInstalledAnywhere ? L10n.pillInstalled(ver: getInstalledVersion() ?? getAppVersion()) : L10n.pillNotInstalled, installed: isInstalledAnywhere)
+        statusPill.show(isInstalledAnywhere ? L10n.pillInstalled(ver: getAppVersion()) : L10n.pillNotInstalled, installed: isInstalledAnywhere)
     }
 
     @objc func primaryAction() {
