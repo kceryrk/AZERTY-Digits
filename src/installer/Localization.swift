@@ -53,9 +53,58 @@ final class L10n {
         isFR ? "Toujours utiliser l'icône sombre (badge noir)" : "Always use dark icon (black badge)"
     }
 
-    static var toggleBadge: String {
-        isFR ? "Badge à la taille d'Apple (utilise un petit assistant)" : "Apple-size badge (uses a small helper)"
+    static var badgeKindStandard: String { "Standard" }
+    static var badgeKindApple: String { isFR ? "Taille Apple" : "Apple size" }
+
+    static var layoutTitle: String { isFR ? "Disposition du clavier" : "Keyboard Layout" }
+
+    static var darkIconTitle: String { isFR ? "Toujours en noir" : "Always black" }
+    static var darkIconCaption: String {
+        isFR ? "Sinon, blanc en mode sombre et noir en mode clair." : "Otherwise white in dark mode and black in light mode."
     }
+
+    static var allUsersTitle: String { isFR ? "Écran verrouillé et tous les comptes" : "Lock screen and all users" }
+    static var allUsersCaption: String {
+        isFR ? "Pour taper vos mots de passe avec les chiffres directs. Demande un mot de passe administrateur." : "Type passwords with direct digits too. Needs an administrator password."
+    }
+
+    static var underscoreTitle: String { isFR ? "_ sans Shift" : "_ without Shift" }
+    static var underscoreCaption: String {
+        isFR ? "La touche après ° tape _ au lieu de -." : "The key after ° types _ instead of -."
+    }
+
+    static var degreeTitle: String { isFR ? "° sans Shift" : "° without Shift" }
+    static var degreeCaption: String {
+        isFR ? "La touche après 0 tape °, et ) avec Shift, comme (." : "The key after 0 types °, and ) with Shift, like (."
+    }
+
+    static var updateChecking: String { isFR ? "Recherche de mises à jour…" : "Checking for updates…" }
+    static var updateNone: String { isFR ? "À jour" : "Up to date" }
+    static var updateCheckFailed: String { isFR ? "Impossible de rechercher les mises à jour." : "Could not check for updates." }
+    static func updateAvailable(_ tag: String) -> String { isFR ? "Nouvelle version : \(tag)" : "New version: \(tag)" }
+
+    static var exporterTitle: String { isFR ? "Autre disposition" : "Other Layout" }
+    static var exporterSubtitle: String {
+        isFR ? "Convertissez une autre disposition macOS pour avoir les chiffres sans Shift." : "Convert another macOS keyboard layout so the number row types digits without Shift."
+    }
+    static var exporterSources: [String] {
+        isFR
+            ? ["Français – PC", "Français – Apple", "Disposition active", "Fichier .keylayout…"]
+            : ["French – PC", "French – Apple", "Current active layout", ".keylayout file…"]
+    }
+    static var exporterSourceLabel: String { isFR ? "Disposition source" : "Source layout" }
+    static var exporterNameLabel: String { isFR ? "Nouveau nom" : "New name" }
+    static var exporterNoFile: String { isFR ? "Aucun fichier choisi." : "No file selected." }
+    static var exporterBrowse: String { isFR ? "Parcourir…" : "Browse…" }
+    static var exporterInfo: String {
+        isFR ? "Les symboles d'origine (& é \" ' ( - è _ ç à) restent accessibles avec Shift." : "The original symbols (& é \" ' ( - è _ ç à) stay available with Shift."
+    }
+    static var exporterSave: String { isFR ? "Enregistrer…" : "Save File…" }
+    static var exporterOpenUkelele: String { isFR ? "Ouvrir dans Ukelele" : "Open in Ukelele" }
+    static var exporterClose: String { isFR ? "Fermer" : "Close" }
+
+    static func pillInstalled(ver: String) -> String { isFR ? "Installé · v\(ver)" : "Installed · v\(ver)" }
+    static var pillNotInstalled: String { isFR ? "Non installé" : "Not installed" }
 
     static var badgeHollow: String { isFR ? "Contour" : "Hollow" }
     static var badgeFilled: String { isFR ? "Plein" : "Filled" }
@@ -68,7 +117,7 @@ final class L10n {
 
     static func badgeSubtitle(file: String) -> String {
         switch file {
-        case "app": return "AZERTY Digits original"
+        case "app": return "Original"
         case "az12": return isFR ? "AZERTY Digits, deux tons" : "AZERTY Digits, two-tone"
         case "fr12": return isFR ? "France, deux tons" : "France, two-tone"
         case "fr": return "France"
@@ -99,10 +148,6 @@ final class L10n {
         isFR ? "Badge non modifié : \(reason)" : "Badge not changed: \(reason)"
     }
 
-    static var layoutLabel: String {
-        isFR ? "Disposition :" : "Layout:"
-    }
-
     static var otherLayout: String {
         isFR ? "Autre disposition..." : "Other Layout..."
     }
@@ -113,30 +158,16 @@ final class L10n {
             : "Highlighted keys type digits by default without Shift. Hold Shift to access standard symbols."
     }
 
-    static var installAllUsers: String {
-        isFR
-            ? "Installer pour tous les utilisateurs (Écran de verrouillage & Session)"
-            : "Install for all users (Lock screen & Login window)"
-    }
-
     static var allUsersHelp: String {
         isFR
             ? "Requis pour saisir des chiffres sans Shift sur l'écran de verrouillage et à l'ouverture de session (codes PIN, mots de passe). S'installe dans /Library/Keyboard Layouts/ avec privilèges administrateur."
             : "Required if you want this layout to be used on the lock screen and login window (e.g. typing digits in password or PIN codes without Shift). Installs to /Library/Keyboard Layouts/ with administrator privileges."
     }
 
-    static var toggleUnderscore: String {
-        isFR ? "Inclure _ sur la rangée des chiffres (touche 24)" : "Include _ on the number row (key 24)"
-    }
-
     static var underscoreHelp: String {
         isFR
             ? "Désactivé : touche 24 tape - sans Shift et _ avec Shift.\nActivé : touche 24 tape _ sans Shift, et Shift donne toujours _."
             : "Off: key 24 types - without Shift and _ with Shift.\nOn: key 24 types _ without Shift, and Shift still gives _."
-    }
-
-    static var toggleDegree: String {
-        isFR ? "Inclure ° sur la rangée des chiffres (touche 27)" : "Include ° on the number row (key 27)"
     }
 
     static var degreeHelp: String {
@@ -175,8 +206,8 @@ final class L10n {
 
     static var nextStepsNote: String {
         isFR
-            ? "💡 Étapes suivantes : Après l'installation ou mise à jour, fermez votre session ou redémarrez, puis ajoutez AZERTY Digits dans Réglages Système > Clavier > Méthodes de saisie (+ > Autres). macOS n'autorise pas les applications à activer les dispositions automatiquement."
-            : "💡 Next steps: After install or update, log out and back in, then add AZERTY Digits in System Settings > Keyboard > Input Sources (+ > Others). macOS doesn't let apps add input sources for you."
+            ? "Après l'installation, fermez la session, puis ajoutez AZERTY Digits dans Réglages Clavier > Méthodes de saisie > + > Autres."
+            : "After installing, log out and back in, then add AZERTY Digits in Keyboard Settings > Input Sources > + > Others."
     }
 
     static var releaseNotesButton: String {
@@ -209,20 +240,22 @@ final class L10n {
 }
 
 extension L10n {
-    static func statusInstalledSystem(ver: String) -> String {
+    static var statusInstalledSystem: String {
         isFR
-            ? "Disposition installée (v\(ver)) pour tous les utilisateurs (/Library/Keyboard Layouts). Active sur l'écran de verrouillage."
-            : "Keyboard layout: installed (v\(ver)) for all users (/Library/Keyboard Layouts). Available on lock screen."
+            ? "Installé pour tous, y compris l'écran de verrouillage."
+            : "Installed for all users, including the lock screen."
     }
 
-    static func statusInstalledUser(ver: String) -> String {
+    static var statusInstalledUser: String {
         isFR
-            ? "Disposition installée (v\(ver)) dans ~/Library/Keyboard Layouts (Utilisateur actuel uniquement)."
-            : "Keyboard layout: installed (v\(ver)) at ~/Library/Keyboard Layouts (Current user only)."
+            ? "Installé pour votre compte uniquement."
+            : "Installed for your account only."
     }
 
     static var statusNotInstalled: String {
-        isFR ? "Disposition non installée." : "Keyboard layout: not installed."
+        isFR
+            ? "Choisissez votre disposition, puis cliquez sur Installer."
+            : "Choose your layout, then click Install."
     }
 
     static func statusSelectedLayout(name: String) -> String {
