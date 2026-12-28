@@ -17,7 +17,7 @@ swift render-badges.swift "$TMP/art"
 
 BASE="$TMP/AZERTY Digits Badge.app"
 mkdir -p "$BASE/Contents/MacOS" "$BASE/Contents/Resources"
-swiftc -O main.swift -o "$BASE/Contents/MacOS/AZERTY-Digits-Badge"
+bash ../swiftc-universal.sh "$BASE/Contents/MacOS/AZERTY-Digits-Badge" main.swift
 sed "s/__VERSION__/$VERSION/g" Info.plist > "$BASE/Contents/Info.plist"
 for lang in en fr; do
     mkdir "$BASE/Contents/Resources/$lang.lproj"
