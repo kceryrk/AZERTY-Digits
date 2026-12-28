@@ -1922,7 +1922,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func parseMarkdown(_ markdown: String) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        let lines = markdown.components(separatedBy: "\n")
+        // Pictures are for the release page on GitHub.
+        let lines = markdown.components(separatedBy: "\n").filter { !$0.hasPrefix("![") && !$0.hasPrefix("<img") }
 
         let baseFont = NSFont.systemFont(ofSize: 12)
         let boldFont = NSFont.boldSystemFont(ofSize: 12)

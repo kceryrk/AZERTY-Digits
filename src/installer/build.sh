@@ -25,4 +25,10 @@ bash badge/build-badges.sh "$APP/Contents/Resources/badges" \
     "$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)"
 swift make-app-icon.swift "$APP_ICON" "$APP/Contents/Resources/AppIcon.icns"
 
+# Seal the whole bundle. With only the compiler's signature, macOS calls a downloaded copy damaged.
+IDENTITY="${CODESIGN_IDENTITY:--}"
+SIGN=(codesign --force --sign "$IDENTITY")
+[ "$IDENTITY" = "-" ] || SIGN+=(--options runtime --timestamp)
+"${SIGN[@]}" "$APP"
+
 echo "Built $APP"

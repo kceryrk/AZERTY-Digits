@@ -57,6 +57,7 @@ enum BadgeHelper {
         let staged = installedURL.deletingLastPathComponent().appendingPathComponent(".\(appName)")
         try? fm.removeItem(at: staged)
         try fm.copyItem(at: source, to: staged)
+        clearQuarantine(staged)
         quitHelper()
         if replacing { try fm.removeItem(at: installedURL) }
         try fm.moveItem(at: staged, to: installedURL)
@@ -72,6 +73,13 @@ enum BadgeHelper {
         for source in sources { TISDisableInputSource(source) }
         quitHelper()
         try FileManager.default.removeItem(at: installedURL)
+    }
+
+    /// A downloaded installer passes its quarantine flag on to the copy, and macOS could then refuse to start the
+    /// helper in the background, where it can't ask. The user has already approved the installer it comes from.
+    static func clearQuarantine(_ app: URL) {
+        let files = FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+        for file in [app] + files { removexattr(file.path, "com.apple.quarantine", XATTR_NOFOLLOW) }
     }
 
     private static func quitHelper() {

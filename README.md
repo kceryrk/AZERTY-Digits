@@ -24,25 +24,31 @@
 ## Screenshots & Preview
 
 <p align="center">
-  <img src="media/installer-preview.png" alt="AZERTY Digits Installer" width="680" /><br>
-  <em><b>AZERTY Digits Installer:</b> Modern Apple-style GUI with live keyboard layout preview, instant country variant picker, dark icon toggle, and one-click install/update.</em>
+  <img src="media/installer-preview.png" alt="AZERTY Digits Installer in dark mode" width="400" />
+  &nbsp;&nbsp;
+  <img src="media/installer-light.png" alt="AZERTY Digits Installer in light mode, in French" width="400" /><br>
+  <em><b>AZERTY Digits Installer:</b> live keyboard and menu bar previews, in dark and light mode, in English and French.</em>
 </p>
 
 <br>
 
 <p align="center">
-  <img src="media/menubar-badge-preview.png" alt="macOS Menu Bar Input Badge" width="340" /><br>
-  <em><b>Menu Bar Integration:</b> Seamless Apple-native badge with transparent cutout letters matching your macOS appearance.</em>
+  <img src="media/badge-designs.png" alt="The 11 Apple-size badges, hollow and filled" width="680" /><br>
+  <em><b>Apple-size badges:</b> 11 designs, hollow or filled.</em>
 </p>
 
 <br>
 
 <p align="center">
-  <img src="media/menubar-icon-styles.png" alt="Menu Bar Badges and Single Letter Styles" width="340" />
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="media/custom-layout-converter.png" alt="Custom Layout Exporter & Converter" width="340" /><br>
-  <em><b>Left:</b> Comprehensive badge choices (1-letter, 2-letter, numeric, or terminal app icon).<br>
-  <b>Right:</b> Built-in Layout Exporter to convert any existing macOS keyboard layout to direct digits.</em>
+  <img src="media/menubar-badge-preview.png" alt="FR12 badge in the macOS menu bar" width="300" /><br>
+  <em><b>In the menu bar:</b> the FR12 badge, as large as Apple's own.</em>
+</p>
+
+<br>
+
+<p align="center">
+  <img src="media/custom-layout-converter.png" alt="Other Layout window" width="400" /><br>
+  <em><b>Other layouts:</b> convert any macOS keyboard layout to direct digits.</em>
 </p>
 
 <br>
@@ -92,9 +98,11 @@
 ### Option 1 : Application Graphique (Recommandé)
 1. Téléchargez la dernière version : [**Télécharger AZERTY Digits (DMG)**](https://github.com/kceryrk/AZERTY-Digits/releases/latest).
 2. Ouvrez le `.dmg` et lancez **AZERTY Digits Installer.app**.
-3. Choisissez votre pays/variante et vos options d'icône, puis cliquez sur **Install**.
+   Si macOS bloque l'ouverture (l'app n'est pas notariée par Apple) : **Réglages Système** > **Confidentialité et sécurité** > **Ouvrir quand même**.
+3. Choisissez votre disposition et votre icône, puis cliquez sur **Installer**.
 4. Activez la disposition dans :
    **Réglages Système** > **Clavier** > **Méthodes de saisie** > **Modifier...** > **+** > **Autres** > **AZERTY Digits**.
+   Avec un badge « Taille Apple », ajoutez aussi **+** > **Français** > **AZERTY Digits (badge)**, puis cliquez sur **Autoriser**.
 
 ### Option 2 : Terminal / Script Shell
 ```bash
