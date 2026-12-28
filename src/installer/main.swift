@@ -510,10 +510,10 @@ final class UpdateDownloader: NSObject, URLSessionDownloadDelegate {
         if totalBytesExpectedToWrite > 0 {
             let totalMB = Double(totalBytesExpectedToWrite) / 1_048_576.0
             let percent = (Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)) * 100.0
-            let text = String(format: "Downloading: %.1f MB / %.1f MB (%.0f%%)", downloadedMB, totalMB, percent)
+            let text = String(format: L10n.updatingProgress, downloadedMB, totalMB)
             onProgress?(percent, text)
         } else {
-            let text = String(format: "Downloading: %.1f MB", downloadedMB)
+            let text = String(format: "%.1f MB", downloadedMB)
             onProgress?(-1.0, text)
         }
     }
@@ -1176,6 +1176,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         checkUpdatesButton.title = L10n.checkUpdatesButton
         supportButton.title = L10n.supportButton
         viewNotesButton.title = L10n.releaseNotesButton
+        updateNowButton.title = L10n.installUpdate
         updateBanner.stringValue = updateText()
         refreshInstallState()
         refreshMenuBarStyleItems()
@@ -1561,12 +1562,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
                     if latestSem > currentAppSem {
                         self.updateText = { L10n.updateAvailable(latest.tagName) }
-                        self.updateNowButton.title = "Update to \(latest.tagName)"
+                        self.updateNowButton.title = L10n.installUpdate
                         self.updateNowButton.isHidden = false
                         self.viewNotesButton.isHidden = false
-                        if !silent {
-                            self.showReleaseNotesSheet(releases: validReleases)
-                        }
+                        self.showUpdatePrompt(for: latest)
                     } else {
                         self.updateText = { L10n.updateNone }
                         self.updateNowButton.isHidden = true
@@ -1582,6 +1581,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         }.resume()
+    }
+
+    // MARK: - Update Prompt
+
+    /// Offers a new version, both when the app opens and after Check for Updates.
+    func showUpdatePrompt(for release: GitHubRelease) {
+        guard window.attachedSheet == nil else { return }   // never interrupt another window
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 260), styleMask: [.titled], backing: .buffered, defer: false)
+        let content = NSView()
+        sheet.contentView = content
+
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
+        let title = NSTextField(wrappingLabelWithString: L10n.updatePromptTitle(release.tagName))
+        title.font = .systemFont(ofSize: 17, weight: .bold)
+        let text = NSTextField(wrappingLabelWithString: L10n.updatePromptText(current: getAppVersion()))
+        text.font = .systemFont(ofSize: 12)
+        text.textColor = .secondaryLabelColor
+        for field in [title, text] {
+            field.alignment = .center
+            field.isSelectable = false
+        }
+
+        let install = NSButton(title: L10n.installUpdate, target: self, action: #selector(performInAppUpdateAction(_:)))
+        install.keyEquivalent = "\r"
+        let notes = NSButton(title: L10n.updateWhatsNew, target: self, action: #selector(promptNotesAction(_:)))
+        let later = NSButton(title: L10n.updateLater, target: self, action: #selector(closeSheetAction(_:)))
+        later.keyEquivalent = "\u{1b}"
+        for button in [install, notes, later] {
+            button.bezelStyle = .rounded
+            button.controlSize = .large
+        }
+        let secondary = NSStackView(views: [notes, later])
+        secondary.distribution = .fillEqually
+        secondary.spacing = 10
+
+        let stack = NSStackView(views: [icon, title, text, install, secondary])
+        stack.orientation = .vertical
+        stack.spacing = 10
+        stack.setCustomSpacing(4, after: title)
+        stack.setCustomSpacing(18, after: text)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(stack)
+        for view in [title, text, install, secondary] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        NSLayoutConstraint.activate([
+            content.widthAnchor.constraint(equalToConstant: 380),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -28),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -22),
+        ])
+        fitHeight(of: sheet)
+        window.beginSheet(sheet, completionHandler: nil)
+    }
+
+    @objc func promptNotesAction(_ sender: NSButton) {
+        closeSheetAction(sender)
+        showReleaseNotesSheet(releases: cachedReleases)
     }
 
     // MARK: - Release Notes Sheet Modal
@@ -1601,15 +1659,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let content = NSView(frame: sheetRect)
         sheet.contentView = content
 
-        let header = NSTextField(labelWithString: "Release Notes")
+        let header = NSTextField(labelWithString: L10n.releaseNotesButton)
         header.font = .boldSystemFont(ofSize: 18)
 
         let subtitleText: String
         let latestSem = releases.first.map { SemanticVersion($0.tagName) } ?? currentAppSem
         if latestSem > currentAppSem {
-            subtitleText = "Showing updates from your version (\(currentApp)) to latest (\(releases.first?.tagName ?? "")):"
+            subtitleText = L10n.notesNewer(current: currentApp)
         } else {
-            subtitleText = "You are on the latest version (\(currentApp)). Release history:"
+            subtitleText = L10n.notesUpToDate(current: currentApp)
         }
         let subtitle = NSTextField(wrappingLabelWithString: subtitleText)
         subtitle.font = .systemFont(ofSize: 12)
@@ -1634,13 +1692,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         textView.textStorage?.setAttributedString(buildReleaseNotesAttributedString(releases: targetReleases, installed: currentApp))
         scrollView.documentView = textView
 
-        let closeButton = NSButton(title: "Close", target: self, action: #selector(closeSheetAction(_:)))
+        let closeButton = NSButton(title: L10n.exporterClose, target: self, action: #selector(closeSheetAction(_:)))
         closeButton.bezelStyle = .rounded
-        closeButton.keyEquivalent = "\r"
+        closeButton.keyEquivalent = latestSem > currentAppSem ? "\u{1b}" : "\r"
 
         var bottomViews: [NSView] = []
-        if latestSem > currentAppSem, let latestRelease = releases.first {
-            let updateButton = NSButton(title: "Update to \(latestRelease.tagName)", target: self, action: #selector(performInAppUpdateAction(_:)))
+        if latestSem > currentAppSem {
+            let updateButton = NSButton(title: L10n.installUpdate, target: self, action: #selector(performInAppUpdateAction(_:)))
             updateButton.bezelStyle = .rounded
             updateButton.keyEquivalent = "\r"
             bottomViews.append(updateButton)
@@ -1730,10 +1788,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let content = NSView(frame: sheetRect)
         sheet.contentView = content
 
-        let header = NSTextField(labelWithString: "Updating AZERTY Digits")
+        let header = NSTextField(labelWithString: L10n.updatingTitle)
         header.font = .boldSystemFont(ofSize: 16)
 
-        let subtitle = NSTextField(labelWithString: "Downloading update \(release.tagName)...")
+        let subtitle = NSTextField(labelWithString: L10n.updatingDownload(release.tagName))
         subtitle.font = .systemFont(ofSize: 12)
         subtitle.textColor = .secondaryLabelColor
 
@@ -1745,11 +1803,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         progressBar.doubleValue = 0.0
         progressBar.translatesAutoresizingMaskIntoConstraints = false
 
-        let statusLabel = NSTextField(labelWithString: "Connecting to GitHub...")
+        let statusLabel = NSTextField(labelWithString: L10n.updatingConnect)
         statusLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         statusLabel.textColor = .secondaryLabelColor
 
-        let cancelButton = NSButton(title: "Cancel", target: self, action: #selector(cancelUpdateAction(_:)))
+        let cancelButton = NSButton(title: L10n.updatingCancel, target: self, action: #selector(cancelUpdateAction(_:)))
         cancelButton.bezelStyle = .rounded
 
         let buttonRow = NSStackView(views: [NSView(), cancelButton])
@@ -1799,7 +1857,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 case .success(let downloadedZip):
                     progressBar.isIndeterminate = false
                     progressBar.doubleValue = 75.0
-                    statusLabel.stringValue = "Extracting update package (1/3)..."
+                    statusLabel.stringValue = L10n.updatingInstall
                     cancelButton.isEnabled = false
 
                     DispatchQueue.global(qos: .userInitiated).async {
@@ -1809,8 +1867,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     if (error as NSError).code == NSURLErrorCancelled {
                         self.window.endSheet(sheet)
                     } else {
-                        statusLabel.stringValue = "Update failed: \(error.localizedDescription)"
-                        cancelButton.title = "Close"
+                        statusLabel.stringValue = "\(L10n.toastFailed): \(error.localizedDescription)"
+                        cancelButton.title = L10n.exporterClose
                     }
                 }
             }
@@ -1851,7 +1909,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         DispatchQueue.main.async {
             progressBar.doubleValue = 90.0
-            statusLabel.stringValue = "Preparing new version (2/3)..."
+            statusLabel.stringValue = L10n.updatingInstall
         }
 
         // Update installed keyboard layout if currently active in user Library
@@ -1865,7 +1923,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         DispatchQueue.main.async {
             progressBar.doubleValue = 100.0
-            statusLabel.stringValue = "Relaunching AZERTY Digits (3/3)..."
+            statusLabel.stringValue = L10n.updatingRelaunch
         }
 
         var targetURL = Bundle.main.bundleURL
@@ -2067,7 +2125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if relSem == installedSem {
                 result.append(NSAttributedString(string: "  [Current Version]", attributes: badgeInstalledAttrs))
             } else if relSem > installedSem {
-                result.append(NSAttributedString(string: "  [New Update]", attributes: badgeNewAttrs))
+                result.append(NSAttributedString(string: "  [\(L10n.updateNewTag)]", attributes: badgeNewAttrs))
             }
 
             result.append(NSAttributedString(string: "\n"))

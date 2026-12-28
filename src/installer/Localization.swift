@@ -126,6 +126,34 @@ final class L10n {
             : "After installing, log out and back in, add \"AZERTY Digits (badge)\" in Keyboard Settings > Input Sources > + > French, then click Allow."
     }
 
+    // Updates
+    static func updatePromptTitle(_ tag: String) -> String {
+        let version = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        return isFR ? "AZERTY Digits \(version) est disponible" : "AZERTY Digits \(version) is available"
+    }
+    static func updatePromptText(current: String) -> String {
+        isFR
+            ? "Vous avez la version \(current). L'app se met à jour puis se rouvre. Votre disposition reste installée."
+            : "You have version \(current). The app updates, then opens again. Your keyboard layout stays installed."
+    }
+    static var installUpdate: String { isFR ? "Installer la mise à jour" : "Install Update" }
+    static var updateWhatsNew: String { isFR ? "Nouveautés" : "What's New" }
+    static var updateNewTag: String { isFR ? "Nouveau" : "New" }
+    static var updateLater: String { isFR ? "Plus tard" : "Later" }
+    static func notesNewer(current: String) -> String {
+        isFR ? "Nouveautés depuis votre version (\(current)) :" : "What's new since your version (\(current)):"
+    }
+    static func notesUpToDate(current: String) -> String {
+        isFR ? "Vous avez la dernière version (\(current))." : "You have the latest version (\(current))."
+    }
+    static var updatingTitle: String { isFR ? "Mise à jour d'AZERTY Digits" : "Updating AZERTY Digits" }
+    static func updatingDownload(_ tag: String) -> String { isFR ? "Téléchargement de \(tag)…" : "Downloading \(tag)…" }
+    static var updatingConnect: String { isFR ? "Connexion à GitHub…" : "Connecting to GitHub…" }
+    static var updatingProgress: String { isFR ? "%.1f Mo sur %.1f Mo" : "%.1f MB of %.1f MB" }
+    static var updatingInstall: String { isFR ? "Installation de la nouvelle version…" : "Installing the new version…" }
+    static var updatingRelaunch: String { isFR ? "Réouverture…" : "Opening it again…" }
+    static var updatingCancel: String { isFR ? "Annuler" : "Cancel" }
+
     static func pillInstalled(ver: String) -> String { isFR ? "v\(ver) · Installé" : "v\(ver) · Installed" }
     static var pillNotInstalled: String { isFR ? "Non installé" : "Not installed" }
 
