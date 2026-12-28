@@ -979,6 +979,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         badgeKind.setLabel(L10n.badgeKindApple, forSegment: 1)
         badgeHelp.stringValue = L10n.badgeHelp
         badgeHelp.isHidden = !badgeEnabled
+        stepsField.stringValue = badgeEnabled ? L10n.nextStepsBadge : L10n.nextStepsNote
         badgeRow.isHidden = !badgeEnabled
         iconPopup.isHidden = badgeEnabled
         toggleDarkIcon.isHidden = badgeEnabled
@@ -996,20 +997,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     /// Installs, refreshes or removes the helper to match the checkbox. Returns a line for the status text.
-    func applyBadge() -> String {
+    enum BadgeOutcome {
+        case unchanged, installed, updated, removed
+        case failed(String)
+    }
+
+    func applyBadge() -> BadgeOutcome {
         do {
             if badgeEnabled {
                 let isNew = !BadgeHelper.isInstalled
                 try BadgeHelper.install(file: selectedBadge.file, filled: badgeIsFilled)
-                return "\n" + (isNew ? L10n.badgeInstalled : L10n.badgeUpdated)
+                return isNew ? .installed : .updated
             }
-            guard BadgeHelper.isInstalled else { return "" }
+            guard BadgeHelper.isInstalled else { return .unchanged }
             try BadgeHelper.remove()
-            return "\n" + L10n.badgeRemoved
+            return .removed
         } catch {
-            return "\n" + L10n.badgeFailed(error.localizedDescription)
+            return .failed(error.localizedDescription)
         }
     }
+
+    /// Reports an install or update. What to do next stays readable in the window's hint line.
+    func showApplied(updated: Bool, badge: BadgeOutcome) {
+        refreshStatus()
+        let title = updated ? L10n.toastUpdated : L10n.toastInstalled
+        switch badge {
+        case .failed(let reason):
+            Toast.show(icon: "exclamationmark", title: L10n.toastBadgeFailed, detail: reason, tint: Toast.warn, seconds: 8)
+        case .installed:
+            offerLogOut(title: L10n.toastBadgeInstalled)
+        case .updated, .unchanged, .removed:
+            guard updated else { return offerLogOut(title: title) }
+            var detail = ""
+            if case .removed = badge { detail = L10n.toastBadgeRemoved }
+            Toast.show(icon: "checkmark", title: title, detail: detail, tint: Toast.good)
+        }
+    }
+
+    /// macOS only lists a new input source after a new login.
+    func offerLogOut(title: String) {
+        Toast.show(icon: "checkmark", title: title, detail: L10n.toastLogOut, tint: Toast.good, seconds: 15,
+                   action: L10n.toastLogOutButton) { [weak self] in self?.logOut() }
+    }
+
+    /// The same request as Apple menu > Log Out: macOS asks for confirmation, and apps can save or cancel.
+    func logOut() {
+        let request = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAELogOut),
+            targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: "com.apple.loginwindow"),
+            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        do {
+            _ = try request.sendEvent(options: .noReply, timeout: 5)
+        } catch {
+            // Usually: the user didn't allow the installer to control loginwindow.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                Toast.show(icon: "apple.logo", title: L10n.toastLogOutManually, tint: Toast.warn, seconds: 8)
+            }
+        }
+    }
+
+    func showFailure(_ error: Error) {
+        refreshStatus()
+        if (error as NSError).code == Self.userCancelled {
+            Toast.show(icon: "xmark", title: L10n.toastCancelled, detail: L10n.toastNothingChanged, tint: Toast.warn)
+        } else {
+            Toast.show(icon: "exclamationmark", title: L10n.toastFailed, detail: error.localizedDescription, tint: Toast.bad, seconds: 8)
+        }
+    }
+
+    /// AppleScript's code for a cancelled password prompt.
+    static let userCancelled = -128
 
     @objc func appearanceDidChange() {
         DispatchQueue.main.async { [weak self] in
@@ -1032,7 +1089,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if isInstalledUserLevel {
             installThemeSyncAgent(targetDir: userInstalledDir)
         }
-        setStatus("Icon preference saved: \(isDark ? "Always use dark (black) badge" : "Automatic (matches Dark/Light Mode)").")
+        setStatus(L10n.statusIconSaved)
     }
 
     func syncInstalledIconIfNeeded() {
@@ -1119,7 +1176,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         checkUpdatesButton.title = L10n.checkUpdatesButton
         supportButton.title = L10n.supportButton
         viewNotesButton.title = L10n.releaseNotesButton
-        stepsField.stringValue = L10n.nextStepsNote
         updateBanner.stringValue = updateText()
         refreshInstallState()
         refreshMenuBarStyleItems()
@@ -1173,7 +1229,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             appleScript.executeAndReturnError(&errorInfo)
             if let errorInfo = errorInfo {
                 let msg = errorInfo[NSAppleScript.errorMessage] as? String ?? "Authentication cancelled or failed."
-                throw NSError(domain: "AZERTYDigitsAdmin", code: 1, userInfo: [NSLocalizedDescriptionKey: msg])
+                let code = errorInfo[NSAppleScript.errorNumber] as? Int ?? 1
+                throw NSError(domain: "AZERTYDigitsAdmin", code: code, userInfo: [NSLocalizedDescriptionKey: msg])
             }
         } else {
             throw NSError(domain: "AZERTYDigitsAdmin", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to initialize NSAppleScript."])
@@ -1184,11 +1241,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func installAction() {
         guard let source = bundledLayout else {
-            setStatus("Layout file missing from the app bundle.")
+            Toast.show(icon: "exclamationmark", title: L10n.toastFailed, detail: L10n.toastLayoutMissing, tint: Toast.bad, seconds: 8)
             return
         }
         if isInstalledAtTarget {
-            setStatus(L10n.statusAlreadyInstalled)
+            Toast.show(icon: "checkmark", title: L10n.statusAlreadyInstalled, tint: Toast.good)
             return
         }
         copyLayout(from: source, action: "Installed")
@@ -1196,7 +1253,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func updateAction() {
         guard let source = bundledLayout else {
-            setStatus("Layout file missing from the app bundle.")
+            Toast.show(icon: "exclamationmark", title: L10n.toastFailed, detail: L10n.toastLayoutMissing, tint: Toast.bad, seconds: 8)
             return
         }
         copyLayout(from: source, action: "Updated")
@@ -1210,7 +1267,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 try runAsAdmin(cmd)
                 didRemove = true
             } catch {
-                setStatus("Could not remove system layout: \(error.localizedDescription)")
+                showFailure(error)
                 return
             }
         }
@@ -1223,7 +1280,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
                 didRemove = true
             } catch {
-                setStatus("Could not remove user layout: \(error.localizedDescription)")
+                showFailure(error)
                 return
             }
         }
@@ -1232,16 +1289,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 try BadgeHelper.remove()
                 didRemove = true
             } catch {
-                setStatus(L10n.badgeFailed(error.localizedDescription))
+                showFailure(error)
                 return
             }
         }
         if didRemove {
             uninstallThemeSyncAgent()
             UserDefaults.standard.removeObject(forKey: installedVersionDefaultsKey)
-            setStatus(L10n.statusRemoved)
+            refreshStatus()
+            Toast.show(icon: "trash.fill", title: L10n.toastRemoved, detail: L10n.toastRemovedHint, tint: Toast.good, seconds: 8,
+                       action: L10n.toastOpenSettings) { [weak self] in self?.openSettings() }
         } else {
-            setStatus(L10n.statusNothingToRemove)
+            Toast.show(icon: "info", title: L10n.statusNothingToRemove, tint: Toast.warn)
         }
     }
 
@@ -1302,9 +1361,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
                 installThemeSyncAgent(targetDir: systemInstalledDir)
 
-                let ver = getAppVersion()
-                UserDefaults.standard.set(ver, forKey: installedVersionDefaultsKey)
-                setStatus(L10n.statusActionSuccessSystem(action: action, name: selectedFlavor.name, ver: ver) + applyBadge())
+                UserDefaults.standard.set(getAppVersion(), forKey: installedVersionDefaultsKey)
+                showApplied(updated: action == "Updated", badge: applyBadge())
             } else {
                 try FileManager.default.createDirectory(at: userInstalledDir, withIntermediateDirectories: true)
                 if FileManager.default.fileExists(atPath: userInstalledURL.path) {
@@ -1337,12 +1395,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
                 installThemeSyncAgent(targetDir: userInstalledDir)
 
-                let ver = getAppVersion()
-                UserDefaults.standard.set(ver, forKey: installedVersionDefaultsKey)
-                setStatus(L10n.statusActionSuccessUser(action: action, name: selectedFlavor.name, ver: ver) + applyBadge())
+                UserDefaults.standard.set(getAppVersion(), forKey: installedVersionDefaultsKey)
+                showApplied(updated: action == "Updated", badge: applyBadge())
             }
         } catch {
-            setStatus("Failed: \(error.localizedDescription)")
+            showFailure(error)
         }
     }
 

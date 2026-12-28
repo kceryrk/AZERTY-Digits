@@ -103,6 +103,29 @@ final class L10n {
     static var exporterOpenUkelele: String { isFR ? "Ouvrir dans Ukelele" : "Open in Ukelele" }
     static var exporterClose: String { isFR ? "Fermer" : "Close" }
 
+    // Toasts: a few words each
+    static var toastInstalled: String { isFR ? "AZERTY Digits installé" : "AZERTY Digits installed" }
+    static var toastUpdated: String { isFR ? "AZERTY Digits mis à jour" : "AZERTY Digits updated" }
+    static var toastBadgeInstalled: String { isFR ? "Badge installé" : "Badge installed" }
+    static var toastBadgeRemoved: String { isFR ? "Badge supprimé" : "Badge removed" }
+    static var toastBadgeFailed: String { isFR ? "Badge non modifié" : "Badge not changed" }
+    static var toastLogOut: String { isFR ? "Reconnectez-vous pour l'ajouter" : "Log out and back in to add it" }
+    static var toastLogOutButton: String { isFR ? "Fermer la session" : "Log Out" }
+    static var toastLogOutManually: String { isFR ? "Utilisez menu Pomme > Fermer la session" : "Use Apple menu > Log Out" }
+    static var toastRemoved: String { isFR ? "AZERTY Digits désinstallé" : "AZERTY Digits removed" }
+    static var toastRemovedHint: String { isFR ? "Retirez-le aussi des Méthodes de saisie" : "Remove it from Input Sources too" }
+    static var toastOpenSettings: String { isFR ? "Réglages" : "Settings" }
+    static var toastCancelled: String { isFR ? "Annulé" : "Cancelled" }
+    static var toastNothingChanged: String { isFR ? "Rien n'a changé" : "Nothing was changed" }
+    static var toastFailed: String { isFR ? "Échec" : "Something went wrong" }
+    static var toastLayoutMissing: String { isFR ? "Fichier de disposition absent de l'app" : "Layout file missing from the app" }
+    static var statusIconSaved: String { isFR ? "Préférence d'icône enregistrée." : "Icon preference saved." }
+    static var nextStepsBadge: String {
+        isFR
+            ? "Après l'installation, fermez la session, ajoutez « AZERTY Digits (badge) » dans Réglages Clavier > + > Français, puis Autoriser."
+            : "After installing, log out and back in, add \"AZERTY Digits (badge)\" in Keyboard Settings > Input Sources > + > French, then click Allow."
+    }
+
     static func pillInstalled(ver: String) -> String { isFR ? "Installé · v\(ver)" : "Installed · v\(ver)" }
     static var pillNotInstalled: String { isFR ? "Non installé" : "Not installed" }
 
@@ -133,19 +156,6 @@ final class L10n {
         isFR
             ? "Cliquez sur Installer ou Mettre à jour pour appliquer le badge."
             : "Click Install or Update to apply the badge."
-    }
-
-    static var badgeInstalled: String {
-        isFR
-            ? "Badge installé. Fermez votre session, puis ajoutez « AZERTY Digits (badge) » dans Réglages Système > Clavier > Méthodes de saisie (+ > Français) et cliquez sur Autoriser."
-            : "Badge installed. Log out and back in, then add \"AZERTY Digits (badge)\" in System Settings > Keyboard > Input Sources (+ > French) and click Allow."
-    }
-
-    static var badgeUpdated: String { isFR ? "Badge mis à jour." : "Badge updated." }
-    static var badgeRemoved: String { isFR ? "Badge supprimé." : "Badge removed." }
-
-    static func badgeFailed(_ reason: String) -> String {
-        isFR ? "Badge non modifié : \(reason)" : "Badge not changed: \(reason)"
     }
 
     static var otherLayout: String {
@@ -284,31 +294,11 @@ extension L10n {
 
     static var statusAlreadyInstalled: String {
         isFR
-            ? "Déjà installé. Utilisez Mettre à jour pour actualiser."
-            : "Already installed. Use Update to refresh it."
-    }
-
-    static var statusRemoved: String {
-        isFR
-            ? "Désinstallé. Supprimez également AZERTY Digits des Méthodes de saisie si toujours listé."
-            : "Removed. Also remove AZERTY Digits from Input Sources if it's still listed."
+            ? "Déjà installé"
+            : "Already installed"
     }
 
     static var statusNothingToRemove: String {
-        isFR ? "Rien à désinstaller." : "Nothing to remove."
-    }
-
-    static func statusActionSuccessSystem(action: String, name: String, ver: String) -> String {
-        let localizedAction = isFR ? (action == "Installed" ? "Installé" : "Mis à jour") : action
-        return isFR
-            ? "\(localizedAction) \(name) (v\(ver)) pour tous les utilisateurs (/Library). Disponible sur l'écran de verrouillage !"
-            : "\(action) \(name) (v\(ver)) for all users (/Library). Available on lock screen!"
-    }
-
-    static func statusActionSuccessUser(action: String, name: String, ver: String) -> String {
-        let localizedAction = isFR ? (action == "Installed" ? "Installé" : "Mis à jour") : action
-        return isFR
-            ? "\(localizedAction) \(name) (v\(ver)) dans ~/Library/Keyboard Layouts."
-            : "\(action) \(name) (v\(ver)) at ~/Library/Keyboard Layouts."
+        isFR ? "Rien à désinstaller" : "Nothing to remove"
     }
 }
