@@ -65,7 +65,8 @@
 - **Modern Apple-Native GUI Installer**: Visual keyboard preview, one-click installation, and automatic updates.
 - **Lock Screen & Login Window Support**: Install system-wide (`/Library`) to type your password or PIN without holding Shift on startup.
 - **Adaptive Menu Bar Icons**: Native pill badges matching macOS Dark and Light modes, with single-letter, 2-letter, and dark badge overrides.
-- **Zero Background Resource Usage**: Generates a standard native macOS `.keylayout` — zero CPU or battery drain.
+- **Optional Apple-Size Badge**: macOS shrinks third-party layout icons to 16 pt. An optional helper shows a full 22×16 pt badge instead, hollow or filled, in 11 designs. It is off by default, idles at about 7.5 MB, and types with the same layout.
+- **Zero Background Resource Usage**: Generates a standard native macOS `.keylayout` — zero CPU or battery drain (without the optional badge helper).
 
 ---
 
@@ -80,6 +81,7 @@
 - **Installateur Graphique macOS** : Aperçu interactif du clavier en direct, installation et mise à jour en un clic.
 - **Compatible Écran de Verrouillage & Ouverture de Session** : Installation pour tous les utilisateurs (`/Library`) pour saisir votre mot de passe ou code PIN sans Shift dès le démarrage.
 - **Icônes Barre des Menus Dynamiques** : Badges élégants au format Apple adaptés au Mode Sombre et Mode Clair, avec options 1 lettre, 2 lettres ou badge sombre permanent.
+- **Badge à la taille d'Apple (facultatif)** : macOS réduit les icônes des dispositions tierces à 16 pt. Un assistant facultatif affiche un vrai badge de 22×16 pt, en contour ou plein, avec 11 modèles. Désactivé par défaut, il occupe environ 7,5 Mo au repos et tape avec la même disposition.
 - **100% Natif et Léger** : Utilise le format standard `.keylayout` d'Apple — aucun processus en arrière-plan, aucune consommation de batterie ou de mémoire.
 
 ---

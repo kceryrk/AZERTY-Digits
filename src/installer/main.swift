@@ -27,6 +27,9 @@ let baseLayoutDefaultsKey = "baseLayoutFlavorIndex"
 let underscoreDefaultsKey = "includeUnderscore"
 let degreeDefaultsKey = "includeDegree"
 let darkIconDefaultsKey = "alwaysUseDarkIcon"
+let badgeEnabledDefaultsKey = "appleSizeBadgeEnabled"
+let badgeFileDefaultsKey = "appleSizeBadgeFile"
+let badgeFilledDefaultsKey = "appleSizeBadgeFilled"
 let installedVersionDefaultsKey = "installedLayoutVersion"
 let kofiURLString = "https://ko-fi.com/kaecr"
 let githubReleasesURLString = "https://api.github.com/repos/kceryrk/AZERTY-Digits/releases"
@@ -546,6 +549,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let keyboardPreview = AppleKeyboardPreviewView()
     var toggleAllUsers: NSButton!
     var toggleDarkIcon: NSButton!
+    var toggleBadge: NSButton!
+    let badgePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let badgeStylePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let badgeHelp = NSTextField(wrappingLabelWithString: "")
+    var badgeRow: NSStackView!
     var toggleUnderscore: NSButton!
     var toggleDegree: NSButton!
     var optSep1: NSBox!
@@ -748,6 +756,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         iconSection.alignment = .centerY
         iconSection.spacing = 16
 
+        // Optional full-size badge (input method helper)
+        toggleBadge = NSButton(checkboxWithTitle: L10n.toggleBadge, target: self, action: #selector(badgeChanged))
+        toggleBadge.font = .systemFont(ofSize: 12, weight: .medium)
+        toggleBadge.state = BadgeHelper.isInstalled || UserDefaults.standard.bool(forKey: badgeEnabledDefaultsKey) ? .on : .off
+        for popup in [badgePopup, badgeStylePopup] {
+            popup.target = self
+            popup.action = #selector(badgeChanged)
+        }
+        badgeRow = NSStackView(views: [badgePopup, badgeStylePopup, NSView()])
+        badgeRow.spacing = 8
+        badgeHelp.font = .systemFont(ofSize: 11)
+        badgeHelp.textColor = .secondaryLabelColor
+        badgeStylePopup.addItems(withTitles: ["", ""])
+        badgeStylePopup.selectItem(at: UserDefaults.standard.bool(forKey: badgeFilledDefaultsKey) ? 1 : 0)
+        refreshBadgeItems(selecting: UserDefaults.standard.string(forKey: badgeFileDefaultsKey))
+        let badgeSection = NSStackView(views: [toggleBadge, badgeRow, badgeHelp])
+        badgeSection.orientation = .vertical
+        badgeSection.alignment = .leading
+        badgeSection.spacing = 6
+
         // Base Layout Flavor Selection
         flavorPopup.removeAllItems()
         for flavor in baseFlavors {
@@ -898,6 +926,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             titleRow, subtitle,
             sep1,
             iconSection,
+            badgeSection,
             sep2,
             optionsStack,
             buttons,
@@ -929,6 +958,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             subtitle.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
             sep1.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
             sep1.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
+            badgeSection.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
+            badgeSection.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
             sep2.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
             sep2.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
             optionsStack.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
@@ -1033,6 +1064,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         iconPopup.selectItem(at: safe)
         UserDefaults.standard.set(safe, forKey: menuBarDefaultsKey)
         updateIconPreview()
+    }
+
+    // MARK: - Full-Size Badge
+
+    var badgeIsFilled: Bool { badgeStylePopup.indexOfSelectedItem == 1 }
+
+    var selectedBadge: AppleSizeBadge {
+        let idx = badgePopup.indexOfSelectedItem
+        return appleSizeBadges.indices.contains(idx) ? appleSizeBadges[idx] : appleSizeBadges[0]
+    }
+
+    func refreshBadgeItems(selecting file: String?) {
+        badgePopup.removeAllItems()
+        for badge in appleSizeBadges {
+            let item = NSMenuItem(title: "\(badge.title)  (\(L10n.badgeSubtitle(file: badge.file)))", action: nil, keyEquivalent: "")
+            item.image = BadgeHelper.image(file: badge.file, filled: badgeIsFilled)
+            badgePopup.menu?.addItem(item)
+        }
+        badgePopup.selectItem(at: appleSizeBadges.firstIndex { $0.file == file } ?? 0)
+        badgeStylePopup.item(at: 0)?.title = L10n.badgeHollow
+        badgeStylePopup.item(at: 1)?.title = L10n.badgeFilled
+        toggleBadge.title = L10n.toggleBadge
+        badgeHelp.stringValue = L10n.badgeHelp
+        badgeRow.isHidden = toggleBadge.state == .off
+    }
+
+    @objc func badgeChanged() {
+        let defaults = UserDefaults.standard
+        defaults.set(toggleBadge.state == .on, forKey: badgeEnabledDefaultsKey)
+        defaults.set(selectedBadge.file, forKey: badgeFileDefaultsKey)
+        defaults.set(badgeIsFilled, forKey: badgeFilledDefaultsKey)
+        refreshBadgeItems(selecting: selectedBadge.file)
+        updateWindowHeight(animate: true)
+        setStatus(L10n.statusBadgeChanged)
+    }
+
+    /// Installs, refreshes or removes the helper to match the checkbox. Returns a line for the status text.
+    func applyBadge() -> String {
+        do {
+            if toggleBadge.state == .on {
+                let isNew = !BadgeHelper.isInstalled
+                try BadgeHelper.install(file: selectedBadge.file, filled: badgeIsFilled)
+                return "\n" + (isNew ? L10n.badgeInstalled : L10n.badgeUpdated)
+            }
+            guard BadgeHelper.isInstalled else { return "" }
+            try BadgeHelper.remove()
+            return "\n" + L10n.badgeRemoved
+        } catch {
+            return "\n" + L10n.badgeFailed(error.localizedDescription)
+        }
     }
 
     @objc func appearanceDidChange() {
@@ -1152,6 +1233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         viewNotesButton.title = L10n.releaseNotesButton
         stepsField.stringValue = L10n.nextStepsNote
         refreshMenuBarStyleItems()
+        refreshBadgeItems(selecting: selectedBadge.file)
     }
 
     @objc func menuBarChanged() {
@@ -1240,6 +1322,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 return
             }
         }
+        if BadgeHelper.isInstalled {
+            do {
+                try BadgeHelper.remove()
+                didRemove = true
+            } catch {
+                setStatus(L10n.badgeFailed(error.localizedDescription))
+                return
+            }
+        }
         if didRemove {
             uninstallThemeSyncAgent()
             UserDefaults.standard.removeObject(forKey: installedVersionDefaultsKey)
@@ -1308,7 +1399,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
                 let ver = getAppVersion()
                 UserDefaults.standard.set(ver, forKey: installedVersionDefaultsKey)
-                setStatus(L10n.statusActionSuccessSystem(action: action, name: selectedFlavor.name, ver: ver))
+                setStatus(L10n.statusActionSuccessSystem(action: action, name: selectedFlavor.name, ver: ver) + applyBadge())
             } else {
                 try FileManager.default.createDirectory(at: userInstalledDir, withIntermediateDirectories: true)
                 if FileManager.default.fileExists(atPath: userInstalledURL.path) {
@@ -1343,7 +1434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
                 let ver = getAppVersion()
                 UserDefaults.standard.set(ver, forKey: installedVersionDefaultsKey)
-                setStatus(L10n.statusActionSuccessUser(action: action, name: selectedFlavor.name, ver: ver))
+                setStatus(L10n.statusActionSuccessUser(action: action, name: selectedFlavor.name, ver: ver) + applyBadge())
             }
         } catch {
             setStatus("Failed: \(error.localizedDescription)")

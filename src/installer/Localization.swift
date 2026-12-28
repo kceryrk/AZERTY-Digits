@@ -53,6 +53,52 @@ final class L10n {
         isFR ? "Toujours utiliser l'icône sombre (badge noir)" : "Always use dark icon (black badge)"
     }
 
+    static var toggleBadge: String {
+        isFR ? "Badge à la taille d'Apple (utilise un petit assistant)" : "Apple-size badge (uses a small helper)"
+    }
+
+    static var badgeHollow: String { isFR ? "Contour" : "Hollow" }
+    static var badgeFilled: String { isFR ? "Plein" : "Filled" }
+
+    static var badgeHelp: String {
+        isFR
+            ? "Ajoute « AZERTY Digits (badge) », une méthode de saisie avec un badge aussi grand que ceux d'Apple, qui tape avec votre disposition AZERTY Digits. Gardez aussi AZERTY Digits : macOS l'utilise pour les mots de passe et l'écran de verrouillage."
+            : "Adds \"AZERTY Digits (badge)\", an input method with a badge as large as Apple's that types with your AZERTY Digits layout. Keep AZERTY Digits too: macOS uses it for passwords and the lock screen."
+    }
+
+    static func badgeSubtitle(file: String) -> String {
+        switch file {
+        case "app": return "AZERTY Digits original"
+        case "az12": return isFR ? "AZERTY Digits, deux tons" : "AZERTY Digits, two-tone"
+        case "fr12": return isFR ? "France, deux tons" : "France, two-tone"
+        case "fr": return "France"
+        case "be": return isFR ? "Belgique" : "Belgium"
+        case "lu": return "Luxembourg"
+        case "ma": return isFR ? "Maroc" : "Morocco"
+        case "dz": return isFR ? "Algérie" : "Algeria"
+        default: return iconSubtitleForStyle(file: file)
+        }
+    }
+
+    static var statusBadgeChanged: String {
+        isFR
+            ? "Cliquez sur Installer ou Mettre à jour pour appliquer le badge."
+            : "Click Install or Update to apply the badge."
+    }
+
+    static var badgeInstalled: String {
+        isFR
+            ? "Badge installé. Fermez votre session, puis ajoutez « AZERTY Digits (badge) » dans Réglages Système > Clavier > Méthodes de saisie (+ > Français) et cliquez sur Autoriser."
+            : "Badge installed. Log out and back in, then add \"AZERTY Digits (badge)\" in System Settings > Keyboard > Input Sources (+ > French) and click Allow."
+    }
+
+    static var badgeUpdated: String { isFR ? "Badge mis à jour." : "Badge updated." }
+    static var badgeRemoved: String { isFR ? "Badge supprimé." : "Badge removed." }
+
+    static func badgeFailed(_ reason: String) -> String {
+        isFR ? "Badge non modifié : \(reason)" : "Badge not changed: \(reason)"
+    }
+
     static var layoutLabel: String {
         isFR ? "Disposition :" : "Layout:"
     }

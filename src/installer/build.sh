@@ -10,7 +10,7 @@ APP_ICON="$ROOT/icons/green-terminal-7.png"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-swiftc -O Localization.swift main.swift -o "$APP/Contents/MacOS/AZERTY-Digits-Installer"
+swiftc -O Localization.swift BadgeHelper.swift main.swift -o "$APP/Contents/MacOS/AZERTY-Digits-Installer"
 cp Info.plist "$APP/Contents/Info.plist"
 cp "$ROOT/AZERTY-Digits.keylayout" "$APP/Contents/Resources/"
 cp Belgian.keylayout "$APP/Contents/Resources/"
@@ -20,6 +20,8 @@ cp kluchrtoxml "$APP/Contents/Resources/"
 chmod +x "$APP/Contents/Resources/kluchrtoxml"
 swift render-menubar-icons.swift menubar
 cp menubar/*.icns "$APP/Contents/Resources/"
+bash badge/build-badges.sh "$APP/Contents/Resources/badges" \
+    "$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" Info.plist)"
 swift make-app-icon.swift "$APP_ICON" "$APP/Contents/Resources/AppIcon.icns"
 
 echo "Built $APP"
