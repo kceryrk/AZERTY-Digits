@@ -5,3 +5,8 @@ installer/AZERTY Digits Installer.app/
 *.dmg
 *.iconset/
 src/installer/AZERTY Digits Installer.app/
+src/windows/build/
+src/windows/dist/
+src/windows/installer/app.ico
+*.exe
+*.dll
