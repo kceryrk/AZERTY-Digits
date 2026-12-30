@@ -303,6 +303,43 @@ void DoUninstallAction(AppState& app) {
     }
 }
 
+static int ShowUpdatePopup(AppState& app, const std::wstring& latestTag,
+                           const std::wstring& currentTag, bool canSelf) {
+    /* Returns: 100 = Install/Download, 101 = What's New, IDCANCEL = Cancel */
+    std::wstring title   = L10n::windowTitle();
+    std::wstring heading = L10n::updatePopupTitle(latestTag);
+    std::wstring body    = L10n::updatePopupBody(currentTag, canSelf);
+
+    TASKDIALOG_BUTTON buttons[3] = {
+        { 100, canSelf ? L10n::btnInstallUpdate() : L10n::btnDownloadUpdate() },
+        { 101, L10n::btnWhatsNew() },
+        { IDCANCEL, L10n::btnCancel() }
+    };
+
+    TASKDIALOGCONFIG cfg = {};
+    cfg.cbSize             = sizeof(cfg);
+    cfg.hwndParent         = app.hwnd;
+    cfg.hInstance          = app.hInst;
+    cfg.dwFlags            = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
+    cfg.pszWindowTitle     = title.c_str();
+    cfg.pszMainIcon        = TD_INFORMATION_ICON;
+    cfg.pszMainInstruction = heading.c_str();
+    cfg.pszContent         = body.c_str();
+    cfg.pButtons           = buttons;
+    cfg.cButtons           = 3;
+    cfg.nDefaultButton     = 100;
+
+    int pressed = IDCANCEL;
+    HRESULT hr = TaskDialogIndirect(&cfg, &pressed, nullptr, nullptr);
+    if (SUCCEEDED(hr)) {
+        return pressed;
+    }
+
+    std::wstring prompt = L10n::msgUpdateAvailable(latestTag, canSelf);
+    return (MessageBoxW(app.hwnd, prompt.c_str(), L10n::windowTitle(),
+                        MB_YESNO | MB_ICONINFORMATION) == IDYES) ? 100 : IDCANCEL;
+}
+
 void DoCheckUpdatesAction(AppState& app) {
     UpdateInfo info;
     std::wstring err;
@@ -317,8 +354,12 @@ void DoCheckUpdatesAction(AppState& app) {
         return;
     }
     bool canSelf = !info.assetDownloadUrl.empty();
-    std::wstring prompt = L10n::msgUpdateAvailable(info.latestTag, canSelf);
-    if (MessageBoxW(app.hwnd, prompt.c_str(), L10n::windowTitle(), MB_YESNO | MB_ICONINFORMATION) == IDYES) {
+    int choice = ShowUpdatePopup(app, info.latestTag, currentDisplay, canSelf);
+    if (choice == 101) {
+        OpenUrl(info.htmlUrl.c_str());
+        return;
+    }
+    if (choice == 100) {
         if (canSelf) {
             std::wstring dlErr;
             if (DownloadAndSelfUpdate(info.assetDownloadUrl, dlErr)) {

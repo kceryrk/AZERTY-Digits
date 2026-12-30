@@ -181,8 +181,42 @@ public:
 
     static std::wstring msgUpToDate(const std::wstring& currentTag) {
         return isFR()
-            ? (L"Vous utilisez d\u00E9j\u00E0 la derni\u00E8re version (" + currentTag + L").")
-            : (L"You are already using the latest version (" + currentTag + L").");
+            ? (L"Vous avez la derni\u00E8re version (" + currentTag + L").")
+            : (L"You have the latest version (" + currentTag + L").");
+    }
+
+    static std::wstring updatePopupTitle(const std::wstring& latest) {
+        std::wstring ver = (!latest.empty() && latest[0] == L'v') ? latest.substr(1) : latest;
+        return isFR()
+            ? (L"AZERTY Digits " + ver + L" est disponible")
+            : (L"AZERTY Digits " + ver + L" is available");
+    }
+
+    static std::wstring updatePopupBody(const std::wstring& currentTag, bool canSelfUpdate) {
+        if (canSelfUpdate) {
+            return isFR()
+                ? (L"Vous avez la version " + currentTag + L". L'installateur se met \u00E0 jour puis se rouvre. Votre disposition clavier reste install\u00E9e.")
+                : (L"You have version " + currentTag + L". The installer updates, then opens again. Your keyboard layout stays installed.");
+        }
+        return isFR()
+            ? (L"Vous avez la version " + currentTag + L". Ouvrir la page GitHub pour t\u00E9l\u00E9charger la mise \u00E0 jour ?")
+            : (L"You have version " + currentTag + L". Open the GitHub page to download the update?");
+    }
+
+    static const wchar_t* btnInstallUpdate() {
+        return isFR() ? L"Installer la mise \u00E0 jour" : L"Install Update";
+    }
+
+    static const wchar_t* btnDownloadUpdate() {
+        return isFR() ? L"T\u00E9l\u00E9charger" : L"Download";
+    }
+
+    static const wchar_t* btnWhatsNew() {
+        return isFR() ? L"Nouveaut\u00E9s" : L"What's New";
+    }
+
+    static const wchar_t* btnCancel() {
+        return isFR() ? L"Annuler" : L"Cancel";
     }
 
     static std::wstring msgUpdateAvailable(const std::wstring& latest, bool canSelfUpdate) {

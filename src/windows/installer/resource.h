@@ -3,9 +3,9 @@
 
 #define AZERTY_VERSION_MAJOR 1
 #define AZERTY_VERSION_MINOR 3
-#define AZERTY_VERSION_PATCH 0
-#define AZERTY_VERSION_STR   "1.3.0"
-#define AZERTY_VERSION_WSTR  L"1.3.0"
+#define AZERTY_VERSION_PATCH 1
+#define AZERTY_VERSION_STR   "1.3.1"
+#define AZERTY_VERSION_WSTR  L"1.3.1"
 
 #if defined(__has_include)
   #if __has_include("version_tag.h")

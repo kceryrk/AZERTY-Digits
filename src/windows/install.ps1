@@ -36,7 +36,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$Version = "1.3.0"
+$Version = "1.3.1"
 $ProviderTag = "AZERTY-Digits"
 $RegLayoutsPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Keyboard Layouts"
 $DefaultPreloadPath = "Registry::HKEY_USERS\.DEFAULT\Keyboard Layout\Preload"

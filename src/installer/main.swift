@@ -27,6 +27,9 @@ let baseLayoutDefaultsKey = "baseLayoutFlavorIndex"
 let underscoreDefaultsKey = "includeUnderscore"
 let degreeDefaultsKey = "includeDegree"
 let darkIconDefaultsKey = "alwaysUseDarkIcon"
+let badgeEnabledDefaultsKey = "appleSizeBadgeEnabled"
+let badgeFileDefaultsKey = "appleSizeBadgeFile"
+let badgeFilledDefaultsKey = "appleSizeBadgeFilled"
 let installedVersionDefaultsKey = "installedLayoutVersion"
 let kofiURLString = "https://ko-fi.com/kaecr"
 let githubReleasesURLString = "https://api.github.com/repos/kceryrk/AZERTY-Digits/releases"
@@ -246,7 +249,7 @@ struct BaseFlavor {
 let baseFlavors = [
     BaseFlavor(name: "Belgian – Apple Layout (Belge)", filename: "Belgian.keylayout", defaultIconIndex: 1),
     BaseFlavor(name: "French – Apple Layout (France)", filename: "French.keylayout", defaultIconIndex: 0),
-    BaseFlavor(name: "French – PC (Français - PC)", filename: "French-PC.keylayout", defaultIconIndex: 7),
+    BaseFlavor(name: "French – PC (Français - PC)", filename: "French-PC.keylayout", defaultIconIndex: 13),
 ]
 
 // MARK: - Apple-Style Keyboard Preview
@@ -507,10 +510,10 @@ final class UpdateDownloader: NSObject, URLSessionDownloadDelegate {
         if totalBytesExpectedToWrite > 0 {
             let totalMB = Double(totalBytesExpectedToWrite) / 1_048_576.0
             let percent = (Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)) * 100.0
-            let text = String(format: "Downloading: %.1f MB / %.1f MB (%.0f%%)", downloadedMB, totalMB, percent)
+            let text = String(format: L10n.updatingProgress, downloadedMB, totalMB)
             onProgress?(percent, text)
         } else {
-            let text = String(format: "Downloading: %.1f MB", downloadedMB)
+            let text = String(format: "%.1f MB", downloadedMB)
             onProgress?(-1.0, text)
         }
     }
@@ -539,45 +542,48 @@ final class UpdateDownloader: NSObject, URLSessionDownloadDelegate {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var window: NSWindow!
     let statusLabel = NSTextField(wrappingLabelWithString: "")
-    let updateBanner = NSTextField(wrappingLabelWithString: "Checking for updates...")
-    let iconPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let updateBanner = NSTextField(labelWithString: "")
+    /// Kept as a closure so the text follows a language change.
+    var updateText: () -> String = { L10n.updateChecking } {
+        didSet { updateBanner.stringValue = updateText() }
+    }
+    let statusPill = StatusPill()
+    let subtitleLabel = NSTextField(wrappingLabelWithString: "")
+    let languageButton = NSButton(title: "", target: nil, action: nil)
+
+    let flavorLabelField = NSTextField(labelWithString: "")
     let flavorPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-    let iconPreview = NSImageView()
     let keyboardPreview = AppleKeyboardPreviewView()
-    var toggleAllUsers: NSButton!
-    var toggleDarkIcon: NSButton!
-    var toggleUnderscore: NSButton!
-    var toggleDegree: NSButton!
-    var optSep1: NSBox!
-    var optSep2: NSBox!
-    var checkUpdatesButton: NSButton!
-    var viewNotesButton: NSButton!
-    var updateNowButton: NSButton!
+    let previewLegendField = NSTextField(wrappingLabelWithString: "")
+
+    let badgeTitleField = NSTextField(labelWithString: "")
+    let menuBarPreview = MenuBarPreviewView()
+    let badgeKind = NSSegmentedControl(labels: ["", ""], trackingMode: .selectOne, target: nil, action: nil)
+    let iconPopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let badgePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let badgeStylePopup = NSPopUpButton(frame: .zero, pullsDown: false)
+    let badgeHelp = NSTextField(wrappingLabelWithString: "")
+    var toggleDarkIcon: SwitchRow!
+    var badgeRow: NSStackView!
+
+    let optionsTitleField = NSTextField(labelWithString: "")
+    var toggleAllUsers: SwitchRow!
+    var toggleUnderscore: SwitchRow!
+    var toggleDegree: SwitchRow!
+
+    let stepsField = NSTextField(wrappingLabelWithString: "")
+    let installButton = NSButton(title: "", target: nil, action: nil)
+    let uninstallButton = NSButton(title: "", target: nil, action: nil)
+    let settingsButton = NSButton(title: "", target: nil, action: nil)
+    let checkUpdatesButton = NSButton(title: "", target: nil, action: nil)
+    let supportButton = NSButton(title: "", target: nil, action: nil)
+    let viewNotesButton = NSButton(title: "", target: nil, action: nil)
+    let updateNowButton = NSButton(title: "", target: nil, action: nil)
     var currentDownloader: UpdateDownloader?
-    var languageButton: NSButton!
-    var subtitleLabel: NSTextField!
-    var iconLabelField: NSTextField!
-    var iconSubtitleField: NSTextField!
-    var flavorLabelField: NSTextField!
-    var previewLegendField: NSTextField!
-    var optionsTitleField: NSTextField!
-    var installButton: NSButton!
-    var updateButton: NSButton!
-    var uninstallButton: NSButton!
-    var settingsButton: NSButton!
-    var supportButton: NSButton!
-    var stepsField: NSTextField!
 
     var cachedReleases: [GitHubRelease] = []
     var isCheckingUpdates = false
     var lastSelectedFlavorIndex = 0
-
-    let allUsersHelp = NSTextField(wrappingLabelWithString:
-        "Required if you want this layout to be used on the lock screen and login window (e.g. typing digits in password or PIN codes without Shift). Installs to /Library/Keyboard Layouts/ with administrator privileges.")
-    let underscoreHelp = NSTextField(wrappingLabelWithString:
-        "Off: key 24 types - without Shift and _ with Shift.\nOn: key 24 types _ without Shift, and Shift still gives _.")
-    let degreeHelp = NSTextField(wrappingLabelWithString:
-        "Off: key 27 types ) without Shift and ° with Shift, so ( and ) end up on different Shift levels.\nOn: key 27 types ° without Shift and ) with Shift, so ( and ) share the Shift level.")
 
     var kluchrtoxmlURL: URL? {
         if let bundled = Bundle.main.url(forResource: "kluchrtoxml", withExtension: nil),
@@ -650,11 +656,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         keyboardPreview.needsDisplay = true
         let isPC = (lastSelectedFlavorIndex == 2)
         toggleUnderscore.isHidden = isPC
-        underscoreHelp.isHidden = isPC
-        optSep2.isHidden = isPC
         refreshStatus()
         updateWindowHeight(animate: false)
         window.makeKeyAndOrderFront(nil)
+        window.makeFirstResponder(nil)
         NSApp.activate(ignoringOtherApps: true)
 
         // Listen for system appearance / theme change (Light / Dark mode)
@@ -678,304 +683,219 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return box
     }
 
+    // MARK: - Window
+
+    static let windowWidth: CGFloat = 760
+
     func buildWindow() {
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 865),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            contentRect: NSRect(x: 0, y: 0, width: Self.windowWidth, height: 660),
+            styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
-        window.title = "AZERTY Digits Installer (v\(getAppVersion()))"
-        window.center()
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
         window.delegate = self
 
-        let content = NSView(frame: window.contentRect(forFrameRect: window.frame))
+        let content = NSVisualEffectView()
+        content.material = .windowBackground
+        content.blendingMode = .behindWindow
         window.contentView = content
 
-        // Header
-        let title = NSTextField(labelWithString: "AZERTY Digits")
-        title.font = .boldSystemFont(ofSize: 22)
-
-        let appVersionBadge = NSTextField(labelWithString: "v\(getAppVersion())")
-        appVersionBadge.font = .systemFont(ofSize: 11, weight: .semibold)
-        appVersionBadge.textColor = .secondaryLabelColor
-        appVersionBadge.backgroundColor = NSColor.quaternaryLabelColor
-        appVersionBadge.drawsBackground = true
-        appVersionBadge.alignment = .center
-
-        languageButton = NSButton(title: L10n.current.toggleTitle, target: self, action: #selector(toggleLanguageAction))
-        languageButton.bezelStyle = .rounded
-        languageButton.font = .systemFont(ofSize: 11, weight: .medium)
-
-        let titleRow = NSStackView(views: [title, appVersionBadge, NSView(), languageButton])
-        titleRow.orientation = .horizontal
-        titleRow.alignment = .firstBaseline
-        titleRow.spacing = 8
-
-        subtitleLabel = NSTextField(wrappingLabelWithString: L10n.subtitle)
-        subtitleLabel.font = .systemFont(ofSize: 12)
-        subtitleLabel.textColor = .secondaryLabelColor
-        let subtitle = subtitleLabel!
-
-        // Icon Preview & Menu Bar Style Card
-        iconPreview.imageScaling = .scaleProportionallyUpOrDown
-        iconPreview.translatesAutoresizingMaskIntoConstraints = false
-
-        iconPopup.target = self
-        iconPopup.action = #selector(menuBarChanged)
-        refreshMenuBarStyleItems()
-
-        iconLabelField = NSTextField(labelWithString: L10n.menuBarIconLabel)
-        iconLabelField.font = .systemFont(ofSize: 13, weight: .semibold)
-        let iconLabel = iconLabelField!
-
-        iconSubtitleField = NSTextField(wrappingLabelWithString: L10n.menuBarIconSubtitle)
-        iconSubtitleField.font = .systemFont(ofSize: 11)
-        iconSubtitleField.textColor = .secondaryLabelColor
-        let iconSubtitle = iconSubtitleField!
-
-        toggleDarkIcon = NSButton(checkboxWithTitle: L10n.alwaysDarkIcon, target: self, action: #selector(toggleDarkIconChanged))
-        toggleDarkIcon.font = .systemFont(ofSize: 11, weight: .medium)
-        toggleDarkIcon.state = UserDefaults.standard.bool(forKey: darkIconDefaultsKey) ? .on : .off
-
-        let iconControls = NSStackView(views: [iconLabel, iconPopup, iconSubtitle, toggleDarkIcon])
-        iconControls.orientation = .vertical
-        iconControls.alignment = .leading
-        iconControls.spacing = 5
-
-        let iconSection = NSStackView(views: [iconPreview, iconControls])
-        iconSection.orientation = .horizontal
-        iconSection.alignment = .centerY
-        iconSection.spacing = 16
-
-        // Base Layout Flavor Selection
-        flavorPopup.removeAllItems()
-        for flavor in baseFlavors {
-            flavorPopup.addItem(withTitle: flavor.name)
-        }
-        flavorPopup.menu?.addItem(NSMenuItem.separator())
-        flavorPopup.addItem(withTitle: "Other Layout...")
-        flavorPopup.target = self
-        flavorPopup.action = #selector(flavorChanged)
-
-        flavorLabelField = NSTextField(labelWithString: L10n.layoutLabel)
-        flavorLabelField.font = .systemFont(ofSize: 12, weight: .semibold)
-        let flavorLabel = flavorLabelField!
-        let flavorRow = NSStackView(views: [flavorLabel, flavorPopup, NSView()])
-        flavorRow.spacing = 8
-        flavorRow.alignment = .centerY
-
-        // Apple-style Keyboard Layout Preview
-        keyboardPreview.translatesAutoresizingMaskIntoConstraints = false
-
-        previewLegendField = NSTextField(wrappingLabelWithString: L10n.previewLegend)
-        previewLegendField.font = .systemFont(ofSize: 11)
-        previewLegendField.textColor = .secondaryLabelColor
-        let previewLegend = previewLegendField!
-
-        // Install for all users (placed right below Layout picker)
-        UserDefaults.standard.register(defaults: [allUsersDefaultsKey: false])
-        toggleAllUsers = NSButton(
-            checkboxWithTitle: L10n.installAllUsers,
-            target: self,
-            action: #selector(toggleAllUsersChanged))
-        toggleAllUsers.font = .systemFont(ofSize: 12, weight: .medium)
-        if isInstalledSystemWide {
-            toggleAllUsers.state = .on
-        } else if isInstalledUserLevel {
-            toggleAllUsers.state = .off
-        } else {
-            toggleAllUsers.state = UserDefaults.standard.bool(forKey: allUsersDefaultsKey) ? .on : .off
-        }
-
-        allUsersHelp.font = .systemFont(ofSize: 11)
-        allUsersHelp.textColor = .secondaryLabelColor
-        allUsersHelp.stringValue = L10n.allUsersHelp
-
-        // Checkboxes Section
-        UserDefaults.standard.register(defaults: [underscoreDefaultsKey: false, degreeDefaultsKey: true])
-        toggleUnderscore = NSButton(checkboxWithTitle: L10n.toggleUnderscore, target: self, action: #selector(toggleChanged))
-        toggleDegree = NSButton(checkboxWithTitle: L10n.toggleDegree, target: self, action: #selector(toggleChanged))
-        toggleUnderscore.font = .systemFont(ofSize: 12, weight: .medium)
-        toggleDegree.font = .systemFont(ofSize: 12, weight: .medium)
-        toggleUnderscore.state = UserDefaults.standard.bool(forKey: underscoreDefaultsKey) ? .on : .off
-        toggleDegree.state = UserDefaults.standard.bool(forKey: degreeDefaultsKey) ? .on : .off
-
-        underscoreHelp.stringValue = L10n.underscoreHelp
-        degreeHelp.stringValue = L10n.degreeHelp
-        for help in [underscoreHelp, degreeHelp] {
-            help.font = .systemFont(ofSize: 11)
-            help.textColor = .secondaryLabelColor
-        }
-
-        optionsTitleField = NSTextField(labelWithString: L10n.optionsTitle)
-        optionsTitleField.font = .systemFont(ofSize: 13, weight: .semibold)
-        let optionsTitle = optionsTitleField!
-        optionsTitle.font = .systemFont(ofSize: 13, weight: .semibold)
-
-        optSep1 = makeSeparator()
-        optSep2 = makeSeparator()
-
-        let optionsStack = NSStackView(views: [
-            optionsTitle,
-            flavorRow,
-            keyboardPreview,
-            previewLegend,
-            toggleAllUsers, allUsersHelp,
-            optSep1,
-            toggleUnderscore, underscoreHelp,
-            optSep2,
-            toggleDegree, degreeHelp
-        ])
-        optionsStack.orientation = .vertical
-        optionsStack.alignment = .leading
-        optionsStack.spacing = 6
-        optionsStack.setCustomSpacing(10, after: allUsersHelp)
-        optionsStack.setCustomSpacing(10, after: optSep1)
-        optionsStack.setCustomSpacing(10, after: underscoreHelp)
-        optionsStack.setCustomSpacing(10, after: optSep2)
-
-        // Action Buttons (Row 1)
-        installButton = NSButton(title: L10n.installButton, target: self, action: #selector(installAction))
-        updateButton = NSButton(title: L10n.updateButton, target: self, action: #selector(updateAction))
-        uninstallButton = NSButton(title: L10n.uninstallButton, target: self, action: #selector(uninstallAction))
-        installButton.bezelStyle = .rounded
-        updateButton.bezelStyle = .rounded
-        uninstallButton.bezelStyle = .rounded
-        installButton.keyEquivalent = "\r"
-        let install = installButton!
-        let update = updateButton!
-        let uninstall = uninstallButton!
-
-        let buttons = NSStackView(views: [install, update, uninstall, NSView()])
-        buttons.spacing = 10
-
-        // Secondary Buttons (Row 2)
-        settingsButton = NSButton(title: L10n.keyboardSettingsButton, target: self, action: #selector(openSettings))
-        settingsButton.bezelStyle = .rounded
-        let settings = settingsButton!
-
-        checkUpdatesButton = NSButton(title: L10n.checkUpdatesButton, target: self, action: #selector(checkUpdatesAction))
-        checkUpdatesButton.bezelStyle = .rounded
-
-        supportButton = NSButton(title: L10n.supportButton, target: self, action: #selector(supportAction))
-        supportButton.bezelStyle = .rounded
-
-        let extraButtons = NSStackView(views: [settings, checkUpdatesButton, supportButton, NSView()])
-        extraButtons.spacing = 8
-
-        // Status & Update Info
-        statusLabel.font = .systemFont(ofSize: 12)
-
-        viewNotesButton = NSButton(title: L10n.releaseNotesButton, target: self, action: #selector(viewNotesAction))
-        viewNotesButton.bezelStyle = .inline
-        viewNotesButton.isHidden = true
-
-        updateNowButton = NSButton(title: L10n.updateNowButton, target: self, action: #selector(startInAppUpdateFromBanner))
-        updateNowButton.bezelStyle = .inline
-        updateNowButton.font = .boldSystemFont(ofSize: 11)
-        updateNowButton.contentTintColor = .systemBlue
-        updateNowButton.isHidden = true
-
-        updateBanner.font = .systemFont(ofSize: 11)
-        updateBanner.textColor = .secondaryLabelColor
-
-        let updateRow = NSStackView(views: [updateBanner, updateNowButton, viewNotesButton, NSView()])
-        updateRow.spacing = 8
-        updateRow.alignment = .centerY
-
-        // Help Note
-        stepsField = NSTextField(wrappingLabelWithString: L10n.nextStepsNote)
-        stepsField.font = .systemFont(ofSize: 11)
-        stepsField.textColor = .secondaryLabelColor
-        let steps = stepsField!
-
-        let sep1 = makeSeparator()
-        let sep2 = makeSeparator()
-        let sep3 = makeSeparator()
-
-        let stack = NSStackView(views: [
-            titleRow, subtitle,
-            sep1,
-            iconSection,
-            sep2,
-            optionsStack,
-            buttons,
-            extraButtons,
-            statusLabel,
-            updateRow,
-            sep3,
-            steps
-        ])
+        let stack = NSStackView(views: [buildHeader(), buildKeyboardCard(), buildSettingsCards(), stepsField, buildFooter()])
         stack.orientation = .vertical
         stack.alignment = .leading
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 16, left: 24, bottom: 16, right: 24)
+        stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(stack)
-
-        let bottomEqual = stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18)
-        bottomEqual.priority = .defaultLow
-        let bottomLess = stack.bottomAnchor.constraint(lessThanOrEqualTo: content.bottomAnchor, constant: -18)
-        bottomLess.priority = .required
-
+        style(caption: stepsField)
         NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
-            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 18),
-            bottomEqual,
-            bottomLess,
-            subtitle.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-            subtitle.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-            sep1.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-            sep1.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-            sep2.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-            sep2.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-            optionsStack.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-            optionsStack.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-            keyboardPreview.leadingAnchor.constraint(equalTo: optionsStack.leadingAnchor),
-            keyboardPreview.trailingAnchor.constraint(equalTo: optionsStack.trailingAnchor),
-            keyboardPreview.heightAnchor.constraint(equalTo: keyboardPreview.widthAnchor, multiplier: 122.0 / 450.0),
-            previewLegend.leadingAnchor.constraint(equalTo: optionsStack.leadingAnchor),
-            previewLegend.trailingAnchor.constraint(equalTo: optionsStack.trailingAnchor),
-            allUsersHelp.leadingAnchor.constraint(equalTo: optionsStack.leadingAnchor),
-            allUsersHelp.trailingAnchor.constraint(equalTo: optionsStack.trailingAnchor),
-            optSep1.leadingAnchor.constraint(equalTo: optionsStack.leadingAnchor),
-            optSep1.trailingAnchor.constraint(equalTo: optionsStack.trailingAnchor),
-            underscoreHelp.leadingAnchor.constraint(equalTo: optionsStack.leadingAnchor),
-            underscoreHelp.trailingAnchor.constraint(equalTo: optionsStack.trailingAnchor),
-            optSep2.leadingAnchor.constraint(equalTo: optionsStack.leadingAnchor),
-            optSep2.trailingAnchor.constraint(equalTo: optionsStack.trailingAnchor),
-            degreeHelp.leadingAnchor.constraint(equalTo: optionsStack.leadingAnchor),
-            degreeHelp.trailingAnchor.constraint(equalTo: optionsStack.trailingAnchor),
-            statusLabel.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-            statusLabel.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-            sep3.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-            sep3.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-            steps.leadingAnchor.constraint(equalTo: stack.leadingAnchor),
-            steps.trailingAnchor.constraint(equalTo: stack.trailingAnchor),
-            iconPreview.widthAnchor.constraint(equalToConstant: 76),
-            iconPreview.heightAnchor.constraint(equalToConstant: 76),
-            iconPopup.widthAnchor.constraint(greaterThanOrEqualToConstant: 220),
+            content.widthAnchor.constraint(equalToConstant: Self.windowWidth),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 22),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -22),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 38),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
         ])
-
+        for view in stack.arrangedSubviews {
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
+        }
+        applyLocalization()
         updateWindowHeight(animate: false)
-        window.makeKeyAndOrderFront(nil)
+        window.center()
+    }
+
+    private func style(caption field: NSTextField) {
+        field.font = .systemFont(ofSize: 11)
+        field.textColor = .secondaryLabelColor
+        field.isSelectable = false
+    }
+
+    private func style(button: NSButton, action: Selector, link: Bool = false) {
+        button.target = self
+        button.action = action
+        button.bezelStyle = link ? .inline : .rounded
+        if link {
+            button.isBordered = false
+            button.font = .systemFont(ofSize: 11)
+            button.contentTintColor = .linkColor
+        }
+    }
+
+    private func buildHeader() -> NSView {
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.widthAnchor.constraint(equalToConstant: 54).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 54).isActive = true
+        let title = NSTextField(labelWithString: "AZERTY Digits")
+        title.font = .systemFont(ofSize: 22, weight: .bold)
+        let titleRow = NSStackView(views: [title, statusPill])
+        titleRow.spacing = 12
+        titleRow.alignment = .centerY
+        subtitleLabel.font = .systemFont(ofSize: 12)
+        subtitleLabel.textColor = .secondaryLabelColor
+        subtitleLabel.isSelectable = false
+        subtitleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let text = NSStackView(views: [titleRow, subtitleLabel])
+        text.orientation = .vertical
+        text.alignment = .leading
+        text.spacing = 3
+        style(button: languageButton, action: #selector(toggleLanguageAction))
+        languageButton.controlSize = .small
+        languageButton.font = .systemFont(ofSize: 11)
+        languageButton.setContentHuggingPriority(.required, for: .horizontal)
+        let header = NSStackView(views: [icon, text, languageButton])
+        header.spacing = 14
+        header.alignment = .centerY
+        return header
+    }
+
+    private func buildKeyboardCard() -> NSView {
+        for flavor in baseFlavors { flavorPopup.addItem(withTitle: flavor.name) }
+        flavorPopup.menu?.addItem(NSMenuItem.separator())
+        flavorPopup.addItem(withTitle: L10n.otherLayout)
+        flavorPopup.target = self
+        flavorPopup.action = #selector(flavorChanged)
+        flavorLabelField.font = .systemFont(ofSize: 13, weight: .semibold)
+        style(caption: previewLegendField)
+        previewLegendField.alignment = .center
+        let row = NSStackView(views: [flavorLabelField, NSView(), flavorPopup])
+        let card = NSStackView(views: [row, keyboardPreview, previewLegendField])
+        card.orientation = .vertical
+        card.spacing = 10
+        for view in card.arrangedSubviews { view.widthAnchor.constraint(equalTo: card.widthAnchor).isActive = true }
+        keyboardPreview.heightAnchor.constraint(equalTo: keyboardPreview.widthAnchor, multiplier: 0.24).isActive = true
+        return CardView(card)
+    }
+
+    private func buildSettingsCards() -> NSView {
+        let defaults = UserDefaults.standard
+        defaults.register(defaults: [allUsersDefaultsKey: false, underscoreDefaultsKey: false, degreeDefaultsKey: true])
+
+        // Badge
+        badgeTitleField.font = .systemFont(ofSize: 13, weight: .semibold)
+        for popup in [badgePopup, badgeStylePopup] {
+            popup.target = self
+            popup.action = #selector(badgeChanged)
+        }
+        iconPopup.target = self
+        iconPopup.action = #selector(menuBarChanged)
+        badgeKind.target = self
+        badgeKind.action = #selector(badgeChanged)
+        badgeKind.segmentDistribution = .fillEqually
+        badgeKind.selectedSegment = BadgeHelper.isInstalled || defaults.bool(forKey: badgeEnabledDefaultsKey) ? 1 : 0
+        badgeStylePopup.addItems(withTitles: ["", ""])
+        badgeStylePopup.selectItem(at: defaults.bool(forKey: badgeFilledDefaultsKey) ? 1 : 0)
+        badgeStylePopup.setContentHuggingPriority(.required, for: .horizontal)
+        badgePopup.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        badgeRow = NSStackView(views: [badgePopup, badgeStylePopup])
+        badgeRow.spacing = 8
+        toggleDarkIcon = SwitchRow(target: self, action: #selector(toggleDarkIconChanged))
+        toggleDarkIcon.state = defaults.bool(forKey: darkIconDefaultsKey) ? .on : .off
+        style(caption: badgeHelp)
+        refreshMenuBarStyleItems()
+        refreshBadgeItems(selecting: defaults.string(forKey: badgeFileDefaultsKey))
+        let badge = NSStackView(views: [badgeTitleField, menuBarPreview, badgeKind, iconPopup, toggleDarkIcon, badgeRow, badgeHelp])
+
+        // Options
+        optionsTitleField.font = .systemFont(ofSize: 13, weight: .semibold)
+        toggleAllUsers = SwitchRow(target: self, action: #selector(toggleAllUsersChanged))
+        toggleUnderscore = SwitchRow(target: self, action: #selector(toggleChanged))
+        toggleDegree = SwitchRow(target: self, action: #selector(toggleChanged))
+        let allUsers = isInstalledAnywhere ? isInstalledSystemWide : defaults.bool(forKey: allUsersDefaultsKey)
+        toggleAllUsers.state = allUsers ? .on : .off
+        toggleUnderscore.state = defaults.bool(forKey: underscoreDefaultsKey) ? .on : .off
+        toggleDegree.state = defaults.bool(forKey: degreeDefaultsKey) ? .on : .off
+        let options = NSStackView(views: [optionsTitleField, toggleAllUsers, toggleUnderscore, toggleDegree])
+        options.setCustomSpacing(12, after: optionsTitleField)
+
+        for (column, spacing) in [(badge, CGFloat(10)), (options, CGFloat(16))] {
+            column.orientation = .vertical
+            column.alignment = .leading
+            column.spacing = spacing
+            for view in column.arrangedSubviews { view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
+        }
+        let left = CardView(badge), right = CardView(options), cards = NSView()
+        cards.addSubview(left)
+        cards.addSubview(right)
+        NSLayoutConstraint.activate([
+            left.leadingAnchor.constraint(equalTo: cards.leadingAnchor),
+            right.leadingAnchor.constraint(equalTo: left.trailingAnchor, constant: 14),
+            right.trailingAnchor.constraint(equalTo: cards.trailingAnchor),
+            right.widthAnchor.constraint(equalTo: left.widthAnchor),
+            left.topAnchor.constraint(equalTo: cards.topAnchor),
+            left.bottomAnchor.constraint(equalTo: cards.bottomAnchor),
+            right.topAnchor.constraint(equalTo: cards.topAnchor),
+            right.bottomAnchor.constraint(equalTo: cards.bottomAnchor),
+        ])
+        return cards
+    }
+
+    private func buildFooter() -> NSView {
+        statusLabel.font = .systemFont(ofSize: 12)
+        statusLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        statusLabel.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        style(button: uninstallButton, action: #selector(uninstallAction))
+        style(button: settingsButton, action: #selector(openSettings))
+        style(button: installButton, action: #selector(primaryAction))
+        installButton.keyEquivalent = "\r"
+        for button in [uninstallButton, settingsButton, installButton] {
+            button.controlSize = .large
+            button.setContentCompressionResistancePriority(.required, for: .horizontal)
+        }
+        installButton.widthAnchor.constraint(greaterThanOrEqualToConstant: 110).isActive = true
+        let actions = NSStackView(views: [statusLabel, uninstallButton, settingsButton, installButton])
+        actions.spacing = 10
+        actions.distribution = .fill
+        actions.alignment = .centerY
+
+        style(caption: updateBanner)
+        style(button: updateNowButton, action: #selector(startInAppUpdateFromBanner), link: true)
+        style(button: viewNotesButton, action: #selector(viewNotesAction), link: true)
+        style(button: checkUpdatesButton, action: #selector(checkUpdatesAction), link: true)
+        style(button: supportButton, action: #selector(supportAction), link: true)
+        updateNowButton.isHidden = true
+        viewNotesButton.isHidden = true
+        let links = NSStackView(views: [updateBanner, updateNowButton, viewNotesButton, NSView(), checkUpdatesButton, supportButton])
+        links.spacing = 12
+        links.alignment = .centerY
+
+        let footer = NSStackView(views: [actions, makeSeparator(), links])
+        footer.orientation = .vertical
+        footer.spacing = 12
+        for view in footer.arrangedSubviews { view.widthAnchor.constraint(equalTo: footer.widthAnchor).isActive = true }
+        return footer
     }
 
     func updateWindowHeight(animate: Bool = false) {
         window.layoutIfNeeded()
-        let fittingSize = window.contentView?.fittingSize ?? NSSize(width: 500, height: 865)
-        let frameHeight = window.frameRect(forContentRect: NSRect(origin: .zero, size: fittingSize)).height
+        guard let fitting = window.contentView?.fittingSize else { return }
+        let height = window.frameRect(forContentRect: NSRect(origin: .zero, size: fitting)).height
         var frame = window.frame
-        let diff = frameHeight - frame.height
-        if abs(diff) > 1 {
-            frame.origin.y -= diff
-            frame.size.height = frameHeight
-            window.setFrame(frame, display: true, animate: animate)
-        }
-        window.minSize = NSSize(width: 500, height: frameHeight)
-        window.maxSize = NSSize(width: 1200, height: 2000)
+        guard abs(height - frame.height) > 1 else { return }
+        frame.origin.y -= height - frame.height
+        frame.size.height = height
+        window.setFrame(frame, display: true, animate: animate)
     }
 
     var isSystemDark: Bool {
@@ -1008,13 +928,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let currentIdx = (0..<menuBarStyles.count).contains(iconPopup.indexOfSelectedItem) ? iconPopup.indexOfSelectedItem : 0
         iconPopup.removeAllItems()
         for style in menuBarStyles {
-            let subtitle = L10n.iconSubtitleForStyle(file: style.file); let item = NSMenuItem(title: "\(style.title)  (\(subtitle.isEmpty ? style.subtitle : subtitle))", action: nil, keyEquivalent: "")
+            let subtitle = L10n.iconSubtitleForStyle(file: style.file); let item = NSMenuItem(title: "\(style.title) · \(subtitle.isEmpty ? style.subtitle : subtitle)", action: nil, keyEquivalent: "")
             if let url = iconURL(for: style.file), let image = NSImage(contentsOf: url) {
-                let thumb = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { rect in
-                    image.draw(in: rect)
-                    return true
-                }
-                item.image = thumb
+                item.image = menuPicture(image, size: NSSize(width: 18, height: 18))
             }
             iconPopup.menu?.addItem(item)
         }
@@ -1023,8 +939,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func updateIconPreview() {
-        if let url = selectedStyleURL, let image = NSImage(contentsOf: url) {
-            iconPreview.image = image
+        if badgeEnabled {
+            menuBarPreview.badgeSize = NSSize(width: 22, height: 16)
+            menuBarPreview.badge = BadgeHelper.image(file: selectedBadge.file, filled: badgeIsFilled)
+        } else {
+            menuBarPreview.badgeSize = NSSize(width: 16, height: 16)
+            menuBarPreview.badge = selectedStyleURL.flatMap { NSImage(contentsOf: $0) }
         }
     }
 
@@ -1034,6 +954,119 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         UserDefaults.standard.set(safe, forKey: menuBarDefaultsKey)
         updateIconPreview()
     }
+
+    // MARK: - Full-Size Badge
+
+    var badgeEnabled: Bool { badgeKind.selectedSegment == 1 }
+    var badgeIsFilled: Bool { badgeStylePopup.indexOfSelectedItem == 1 }
+
+    var selectedBadge: AppleSizeBadge {
+        let idx = badgePopup.indexOfSelectedItem
+        return appleSizeBadges.indices.contains(idx) ? appleSizeBadges[idx] : appleSizeBadges[0]
+    }
+
+    func refreshBadgeItems(selecting file: String?) {
+        badgePopup.removeAllItems()
+        for badge in appleSizeBadges {
+            let item = NSMenuItem(title: "\(badge.title) · \(L10n.badgeSubtitle(file: badge.file))", action: nil, keyEquivalent: "")
+            item.image = BadgeHelper.image(file: badge.file, filled: badgeIsFilled).map { menuPicture($0, size: NSSize(width: 22, height: 16)) }
+            badgePopup.menu?.addItem(item)
+        }
+        badgePopup.selectItem(at: appleSizeBadges.firstIndex { $0.file == file } ?? 0)
+        badgeStylePopup.item(at: 0)?.title = L10n.badgeHollow
+        badgeStylePopup.item(at: 1)?.title = L10n.badgeFilled
+        badgeKind.setLabel(L10n.badgeKindStandard, forSegment: 0)
+        badgeKind.setLabel(L10n.badgeKindApple, forSegment: 1)
+        badgeHelp.stringValue = L10n.badgeHelp
+        badgeHelp.isHidden = !badgeEnabled
+        stepsField.stringValue = badgeEnabled ? L10n.nextStepsBadge : L10n.nextStepsNote
+        badgeRow.isHidden = !badgeEnabled
+        iconPopup.isHidden = badgeEnabled
+        toggleDarkIcon.isHidden = badgeEnabled
+        updateIconPreview()
+    }
+
+    @objc func badgeChanged() {
+        let defaults = UserDefaults.standard
+        defaults.set(badgeEnabled, forKey: badgeEnabledDefaultsKey)
+        defaults.set(selectedBadge.file, forKey: badgeFileDefaultsKey)
+        defaults.set(badgeIsFilled, forKey: badgeFilledDefaultsKey)
+        refreshBadgeItems(selecting: selectedBadge.file)
+        updateWindowHeight(animate: true)
+        setStatus(L10n.statusBadgeChanged)
+    }
+
+    /// Installs, refreshes or removes the helper to match the checkbox. Returns a line for the status text.
+    enum BadgeOutcome {
+        case unchanged, installed, updated, removed
+        case failed(String)
+    }
+
+    func applyBadge() -> BadgeOutcome {
+        do {
+            if badgeEnabled {
+                let isNew = !BadgeHelper.isInstalled
+                try BadgeHelper.install(file: selectedBadge.file, filled: badgeIsFilled)
+                return isNew ? .installed : .updated
+            }
+            guard BadgeHelper.isInstalled else { return .unchanged }
+            try BadgeHelper.remove()
+            return .removed
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// Reports an install or update. What to do next stays readable in the window's hint line.
+    func showApplied(updated: Bool, badge: BadgeOutcome) {
+        refreshStatus()
+        let title = updated ? L10n.toastUpdated : L10n.toastInstalled
+        switch badge {
+        case .failed(let reason):
+            Toast.show(icon: "exclamationmark", title: L10n.toastBadgeFailed, detail: reason, tint: Toast.warn, seconds: 8)
+        case .installed:
+            offerLogOut(title: L10n.toastBadgeInstalled)
+        case .updated, .unchanged, .removed:
+            guard updated else { return offerLogOut(title: title) }
+            var detail = ""
+            if case .removed = badge { detail = L10n.toastBadgeRemoved }
+            Toast.show(icon: "checkmark", title: title, detail: detail, tint: Toast.good)
+        }
+    }
+
+    /// macOS only lists a new input source after a new login.
+    func offerLogOut(title: String) {
+        Toast.show(icon: "checkmark", title: title, detail: L10n.toastLogOut, tint: Toast.good, seconds: 15,
+                   action: L10n.toastLogOutButton) { [weak self] in self?.logOut() }
+    }
+
+    /// The same request as Apple menu > Log Out: macOS asks for confirmation, and apps can save or cancel.
+    func logOut() {
+        let request = NSAppleEventDescriptor(
+            eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAELogOut),
+            targetDescriptor: NSAppleEventDescriptor(bundleIdentifier: "com.apple.loginwindow"),
+            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+        do {
+            _ = try request.sendEvent(options: .noReply, timeout: 5)
+        } catch {
+            // Usually: the user didn't allow the installer to control loginwindow.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                Toast.show(icon: "apple.logo", title: L10n.toastLogOutManually, tint: Toast.warn, seconds: 8)
+            }
+        }
+    }
+
+    func showFailure(_ error: Error) {
+        refreshStatus()
+        if (error as NSError).code == Self.userCancelled {
+            Toast.show(icon: "xmark", title: L10n.toastCancelled, detail: L10n.toastNothingChanged, tint: Toast.warn)
+        } else {
+            Toast.show(icon: "exclamationmark", title: L10n.toastFailed, detail: error.localizedDescription, tint: Toast.bad, seconds: 8)
+        }
+    }
+
+    /// AppleScript's code for a cancelled password prompt.
+    static let userCancelled = -128
 
     @objc func appearanceDidChange() {
         DispatchQueue.main.async { [weak self] in
@@ -1056,7 +1089,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if isInstalledUserLevel {
             installThemeSyncAgent(targetDir: userInstalledDir)
         }
-        setStatus("Icon preference saved: \(isDark ? "Always use dark (black) badge" : "Automatic (matches Dark/Light Mode)").")
+        setStatus(L10n.statusIconSaved)
     }
 
     func syncInstalledIconIfNeeded() {
@@ -1088,8 +1121,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             keyboardPreview.needsDisplay = true
             let isPC = (idx == 2)
             toggleUnderscore.isHidden = isPC
-            underscoreHelp.isHidden = isPC
-            optSep2.isHidden = isPC
             updateWindowHeight(animate: true)
             setStatus(L10n.statusSelectedLayout(name: selectedFlavor.name))
         } else {
@@ -1131,27 +1162,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.title = "\(L10n.windowTitle) (v\(getAppVersion()))"
         languageButton.title = L10n.current.toggleTitle
         subtitleLabel.stringValue = L10n.subtitle
-        iconLabelField.stringValue = L10n.menuBarIconLabel
-        iconSubtitleField.stringValue = L10n.menuBarIconSubtitle
-        toggleDarkIcon.title = L10n.alwaysDarkIcon
-        flavorLabelField.stringValue = L10n.layoutLabel
+        flavorLabelField.stringValue = L10n.layoutTitle
+        flavorPopup.lastItem?.title = L10n.otherLayout
         previewLegendField.stringValue = L10n.previewLegend
-        toggleAllUsers.title = L10n.installAllUsers
-        allUsersHelp.stringValue = L10n.allUsersHelp
-        toggleUnderscore.title = L10n.toggleUnderscore
-        underscoreHelp.stringValue = L10n.underscoreHelp
-        toggleDegree.title = L10n.toggleDegree
-        degreeHelp.stringValue = L10n.degreeHelp
+        badgeTitleField.stringValue = L10n.menuBarIconLabel
+        toggleDarkIcon.setText(L10n.darkIconTitle, caption: L10n.darkIconCaption, help: L10n.alwaysDarkIcon)
         optionsTitleField.stringValue = L10n.optionsTitle
-        installButton.title = L10n.installButton
-        updateButton.title = L10n.updateButton
+        toggleAllUsers.setText(L10n.allUsersTitle, caption: L10n.allUsersCaption, help: L10n.allUsersHelp)
+        toggleUnderscore.setText(L10n.underscoreTitle, caption: L10n.underscoreCaption, help: L10n.underscoreHelp)
+        toggleDegree.setText(L10n.degreeTitle, caption: L10n.degreeCaption, help: L10n.degreeHelp)
         uninstallButton.title = L10n.uninstallButton
         settingsButton.title = L10n.keyboardSettingsButton
         checkUpdatesButton.title = L10n.checkUpdatesButton
         supportButton.title = L10n.supportButton
         viewNotesButton.title = L10n.releaseNotesButton
-        stepsField.stringValue = L10n.nextStepsNote
+        updateNowButton.title = L10n.installUpdate
+        updateBanner.stringValue = updateText()
+        refreshInstallState()
         refreshMenuBarStyleItems()
+        refreshBadgeItems(selecting: selectedBadge.file)
     }
 
     @objc func menuBarChanged() {
@@ -1160,14 +1189,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func setStatus(_ text: String) {
         statusLabel.stringValue = text
+        refreshInstallState()
+        updateWindowHeight()
+    }
+
+    /// True if the layout is already where the all-users switch says it should go.
+    var isInstalledAtTarget: Bool {
+        toggleAllUsers.state == .on ? isInstalledSystemWide : isInstalledUserLevel
+    }
+
+    func refreshInstallState() {
+        installButton.title = isInstalledAtTarget ? L10n.updateButton : L10n.installButton
+        uninstallButton.isHidden = !isInstalledAnywhere && !BadgeHelper.isInstalled
+        statusPill.show(isInstalledAnywhere ? L10n.pillInstalled(ver: getAppVersion()) : L10n.pillNotInstalled, installed: isInstalledAnywhere)
+    }
+
+    @objc func primaryAction() {
+        isInstalledAtTarget ? updateAction() : installAction()
     }
 
     func refreshStatus() {
-        let ver = getInstalledVersion() ?? getAppVersion()
         if isInstalledSystemWide {
-            setStatus(L10n.statusInstalledSystem(ver: ver))
+            setStatus(L10n.statusInstalledSystem)
         } else if isInstalledUserLevel {
-            setStatus(L10n.statusInstalledUser(ver: ver))
+            setStatus(L10n.statusInstalledUser)
         } else {
             setStatus(L10n.statusNotInstalled)
         }
@@ -1185,7 +1230,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             appleScript.executeAndReturnError(&errorInfo)
             if let errorInfo = errorInfo {
                 let msg = errorInfo[NSAppleScript.errorMessage] as? String ?? "Authentication cancelled or failed."
-                throw NSError(domain: "AZERTYDigitsAdmin", code: 1, userInfo: [NSLocalizedDescriptionKey: msg])
+                let code = errorInfo[NSAppleScript.errorNumber] as? Int ?? 1
+                throw NSError(domain: "AZERTYDigitsAdmin", code: code, userInfo: [NSLocalizedDescriptionKey: msg])
             }
         } else {
             throw NSError(domain: "AZERTYDigitsAdmin", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to initialize NSAppleScript."])
@@ -1196,12 +1242,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func installAction() {
         guard let source = bundledLayout else {
-            setStatus("Layout file missing from the app bundle.")
+            Toast.show(icon: "exclamationmark", title: L10n.toastFailed, detail: L10n.toastLayoutMissing, tint: Toast.bad, seconds: 8)
             return
         }
-        let targetExists = toggleAllUsers.state == .on ? isInstalledSystemWide : isInstalledUserLevel
-        if targetExists {
-            setStatus(L10n.statusAlreadyInstalled)
+        if isInstalledAtTarget {
+            Toast.show(icon: "checkmark", title: L10n.statusAlreadyInstalled, tint: Toast.good)
             return
         }
         copyLayout(from: source, action: "Installed")
@@ -1209,7 +1254,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     @objc func updateAction() {
         guard let source = bundledLayout else {
-            setStatus("Layout file missing from the app bundle.")
+            Toast.show(icon: "exclamationmark", title: L10n.toastFailed, detail: L10n.toastLayoutMissing, tint: Toast.bad, seconds: 8)
             return
         }
         copyLayout(from: source, action: "Updated")
@@ -1223,7 +1268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 try runAsAdmin(cmd)
                 didRemove = true
             } catch {
-                setStatus("Could not remove system layout: \(error.localizedDescription)")
+                showFailure(error)
                 return
             }
         }
@@ -1236,16 +1281,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
                 didRemove = true
             } catch {
-                setStatus("Could not remove user layout: \(error.localizedDescription)")
+                showFailure(error)
+                return
+            }
+        }
+        if BadgeHelper.isInstalled {
+            do {
+                try BadgeHelper.remove()
+                didRemove = true
+            } catch {
+                showFailure(error)
                 return
             }
         }
         if didRemove {
             uninstallThemeSyncAgent()
             UserDefaults.standard.removeObject(forKey: installedVersionDefaultsKey)
-            setStatus(L10n.statusRemoved)
+            refreshStatus()
+            Toast.show(icon: "trash.fill", title: L10n.toastRemoved, detail: L10n.toastRemovedHint, tint: Toast.good, seconds: 8,
+                       action: L10n.toastOpenSettings) { [weak self] in self?.openSettings() }
         } else {
-            setStatus(L10n.statusNothingToRemove)
+            Toast.show(icon: "info", title: L10n.statusNothingToRemove, tint: Toast.warn)
         }
     }
 
@@ -1306,9 +1362,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
                 installThemeSyncAgent(targetDir: systemInstalledDir)
 
-                let ver = getAppVersion()
-                UserDefaults.standard.set(ver, forKey: installedVersionDefaultsKey)
-                setStatus(L10n.statusActionSuccessSystem(action: action, name: selectedFlavor.name, ver: ver))
+                UserDefaults.standard.set(getAppVersion(), forKey: installedVersionDefaultsKey)
+                showApplied(updated: action == "Updated", badge: applyBadge())
             } else {
                 try FileManager.default.createDirectory(at: userInstalledDir, withIntermediateDirectories: true)
                 if FileManager.default.fileExists(atPath: userInstalledURL.path) {
@@ -1341,12 +1396,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
                 installThemeSyncAgent(targetDir: userInstalledDir)
 
-                let ver = getAppVersion()
-                UserDefaults.standard.set(ver, forKey: installedVersionDefaultsKey)
-                setStatus(L10n.statusActionSuccessUser(action: action, name: selectedFlavor.name, ver: ver))
+                UserDefaults.standard.set(getAppVersion(), forKey: installedVersionDefaultsKey)
+                showApplied(updated: action == "Updated", badge: applyBadge())
             }
         } catch {
-            setStatus("Failed: \(error.localizedDescription)")
+            showFailure(error)
         }
     }
 
@@ -1464,7 +1518,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         isCheckingUpdates = true
         if !silent {
             checkUpdatesButton.isEnabled = false
-            updateBanner.stringValue = "Checking for updates..."
+            updateText = { L10n.updateChecking }
         }
 
         guard let url = URL(string: githubReleasesURLString) else {
@@ -1484,7 +1538,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
                 guard let data = data, error == nil else {
                     if !silent {
-                        self.updateBanner.stringValue = "Failed to check for updates."
+                        self.updateText = { L10n.updateCheckFailed }
                     }
                     return
                 }
@@ -1507,15 +1561,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     let latestSem = SemanticVersion(latest.tagName)
 
                     if latestSem > currentAppSem {
-                        self.updateBanner.stringValue = "✨ New release available: \(latest.tagName)"
-                        self.updateNowButton.title = "Update to \(latest.tagName)"
+                        self.updateText = { L10n.updateAvailable(latest.tagName) }
+                        self.updateNowButton.title = L10n.installUpdate
                         self.updateNowButton.isHidden = false
                         self.viewNotesButton.isHidden = false
-                        if !silent {
-                            self.showReleaseNotesSheet(releases: validReleases)
-                        }
+                        self.showUpdatePrompt(for: latest)
                     } else {
-                        self.updateBanner.stringValue = "✓ Up to date (v\(currentApp))"
+                        self.updateText = { L10n.updateNone }
                         self.updateNowButton.isHidden = true
                         self.viewNotesButton.isHidden = false
                         if !silent {
@@ -1529,6 +1581,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 }
             }
         }.resume()
+    }
+
+    // MARK: - Update Prompt
+
+    /// Offers a new version, both when the app opens and after Check for Updates.
+    func showUpdatePrompt(for release: GitHubRelease) {
+        guard window.attachedSheet == nil else { return }   // never interrupt another window
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 260), styleMask: [.titled], backing: .buffered, defer: false)
+        let content = NSView()
+        sheet.contentView = content
+
+        let icon = NSImageView(image: NSApp.applicationIconImage)
+        icon.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 64).isActive = true
+        let title = NSTextField(wrappingLabelWithString: L10n.updatePromptTitle(release.tagName))
+        title.font = .systemFont(ofSize: 17, weight: .bold)
+        let text = NSTextField(wrappingLabelWithString: L10n.updatePromptText(current: getAppVersion()))
+        text.font = .systemFont(ofSize: 12)
+        text.textColor = .secondaryLabelColor
+        for field in [title, text] {
+            field.alignment = .center
+            field.isSelectable = false
+        }
+
+        let install = NSButton(title: L10n.installUpdate, target: self, action: #selector(performInAppUpdateAction(_:)))
+        install.keyEquivalent = "\r"
+        let notes = NSButton(title: L10n.updateWhatsNew, target: self, action: #selector(promptNotesAction(_:)))
+        let later = NSButton(title: L10n.updateLater, target: self, action: #selector(closeSheetAction(_:)))
+        later.keyEquivalent = "\u{1b}"
+        for button in [install, notes, later] {
+            button.bezelStyle = .rounded
+            button.controlSize = .large
+        }
+        let secondary = NSStackView(views: [notes, later])
+        secondary.distribution = .fillEqually
+        secondary.spacing = 10
+
+        let stack = NSStackView(views: [icon, title, text, install, secondary])
+        stack.orientation = .vertical
+        stack.spacing = 10
+        stack.setCustomSpacing(4, after: title)
+        stack.setCustomSpacing(18, after: text)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(stack)
+        for view in [title, text, install, secondary] { view.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true }
+        NSLayoutConstraint.activate([
+            content.widthAnchor.constraint(equalToConstant: 380),
+            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 28),
+            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -28),
+            stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 24),
+            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -22),
+        ])
+        fitHeight(of: sheet)
+        window.beginSheet(sheet, completionHandler: nil)
+    }
+
+    @objc func promptNotesAction(_ sender: NSButton) {
+        closeSheetAction(sender)
+        showReleaseNotesSheet(releases: cachedReleases)
     }
 
     // MARK: - Release Notes Sheet Modal
@@ -1548,15 +1659,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let content = NSView(frame: sheetRect)
         sheet.contentView = content
 
-        let header = NSTextField(labelWithString: "Release Notes")
+        let header = NSTextField(labelWithString: L10n.releaseNotesButton)
         header.font = .boldSystemFont(ofSize: 18)
 
         let subtitleText: String
         let latestSem = releases.first.map { SemanticVersion($0.tagName) } ?? currentAppSem
         if latestSem > currentAppSem {
-            subtitleText = "Showing updates from your version (\(currentApp)) to latest (\(releases.first?.tagName ?? "")):"
+            subtitleText = L10n.notesNewer(current: currentApp)
         } else {
-            subtitleText = "You are on the latest version (\(currentApp)). Release history:"
+            subtitleText = L10n.notesUpToDate(current: currentApp)
         }
         let subtitle = NSTextField(wrappingLabelWithString: subtitleText)
         subtitle.font = .systemFont(ofSize: 12)
@@ -1581,13 +1692,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         textView.textStorage?.setAttributedString(buildReleaseNotesAttributedString(releases: targetReleases, installed: currentApp))
         scrollView.documentView = textView
 
-        let closeButton = NSButton(title: "Close", target: self, action: #selector(closeSheetAction(_:)))
+        let closeButton = NSButton(title: L10n.exporterClose, target: self, action: #selector(closeSheetAction(_:)))
         closeButton.bezelStyle = .rounded
-        closeButton.keyEquivalent = "\r"
+        closeButton.keyEquivalent = latestSem > currentAppSem ? "\u{1b}" : "\r"
 
         var bottomViews: [NSView] = []
-        if latestSem > currentAppSem, let latestRelease = releases.first {
-            let updateButton = NSButton(title: "Update to \(latestRelease.tagName)", target: self, action: #selector(performInAppUpdateAction(_:)))
+        if latestSem > currentAppSem {
+            let updateButton = NSButton(title: L10n.installUpdate, target: self, action: #selector(performInAppUpdateAction(_:)))
             updateButton.bezelStyle = .rounded
             updateButton.keyEquivalent = "\r"
             bottomViews.append(updateButton)
@@ -1677,10 +1788,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let content = NSView(frame: sheetRect)
         sheet.contentView = content
 
-        let header = NSTextField(labelWithString: "Updating AZERTY Digits")
+        let header = NSTextField(labelWithString: L10n.updatingTitle)
         header.font = .boldSystemFont(ofSize: 16)
 
-        let subtitle = NSTextField(labelWithString: "Downloading update \(release.tagName)...")
+        let subtitle = NSTextField(labelWithString: L10n.updatingDownload(release.tagName))
         subtitle.font = .systemFont(ofSize: 12)
         subtitle.textColor = .secondaryLabelColor
 
@@ -1692,11 +1803,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         progressBar.doubleValue = 0.0
         progressBar.translatesAutoresizingMaskIntoConstraints = false
 
-        let statusLabel = NSTextField(labelWithString: "Connecting to GitHub...")
+        let statusLabel = NSTextField(labelWithString: L10n.updatingConnect)
         statusLabel.font = .monospacedSystemFont(ofSize: 11, weight: .regular)
         statusLabel.textColor = .secondaryLabelColor
 
-        let cancelButton = NSButton(title: "Cancel", target: self, action: #selector(cancelUpdateAction(_:)))
+        let cancelButton = NSButton(title: L10n.updatingCancel, target: self, action: #selector(cancelUpdateAction(_:)))
         cancelButton.bezelStyle = .rounded
 
         let buttonRow = NSStackView(views: [NSView(), cancelButton])
@@ -1746,7 +1857,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 case .success(let downloadedZip):
                     progressBar.isIndeterminate = false
                     progressBar.doubleValue = 75.0
-                    statusLabel.stringValue = "Extracting update package (1/3)..."
+                    statusLabel.stringValue = L10n.updatingInstall
                     cancelButton.isEnabled = false
 
                     DispatchQueue.global(qos: .userInitiated).async {
@@ -1756,8 +1867,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     if (error as NSError).code == NSURLErrorCancelled {
                         self.window.endSheet(sheet)
                     } else {
-                        statusLabel.stringValue = "Update failed: \(error.localizedDescription)"
-                        cancelButton.title = "Close"
+                        statusLabel.stringValue = "\(L10n.toastFailed): \(error.localizedDescription)"
+                        cancelButton.title = L10n.exporterClose
                     }
                 }
             }
@@ -1798,7 +1909,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         DispatchQueue.main.async {
             progressBar.doubleValue = 90.0
-            statusLabel.stringValue = "Preparing new version (2/3)..."
+            statusLabel.stringValue = L10n.updatingInstall
         }
 
         // Update installed keyboard layout if currently active in user Library
@@ -1812,7 +1923,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         DispatchQueue.main.async {
             progressBar.doubleValue = 100.0
-            statusLabel.stringValue = "Relaunching AZERTY Digits (3/3)..."
+            statusLabel.stringValue = L10n.updatingRelaunch
         }
 
         var targetURL = Bundle.main.bundleURL
@@ -1869,7 +1980,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     func parseMarkdown(_ markdown: String) -> NSAttributedString {
         let result = NSMutableAttributedString()
-        let lines = markdown.components(separatedBy: "\n")
+        // Pictures are for the release page on GitHub.
+        let lines = markdown.components(separatedBy: "\n").filter { !$0.hasPrefix("![") && !$0.hasPrefix("<img") }
 
         let baseFont = NSFont.systemFont(ofSize: 12)
         let boldFont = NSFont.boldSystemFont(ofSize: 12)
@@ -2013,7 +2125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if relSem == installedSem {
                 result.append(NSAttributedString(string: "  [Current Version]", attributes: badgeInstalledAttrs))
             } else if relSem > installedSem {
-                result.append(NSAttributedString(string: "  [New Update]", attributes: badgeNewAttrs))
+                result.append(NSAttributedString(string: "  [\(L10n.updateNewTag)]", attributes: badgeNewAttrs))
             }
 
             result.append(NSAttributedString(string: "\n"))
@@ -2032,142 +2144,101 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func showExporterSheet() {
-        let sheetRect = NSRect(x: 0, y: 0, width: 520, height: 520)
-        let sheet = NSWindow(contentRect: sheetRect, styleMask: [.titled], backing: .buffered, defer: false)
-        let content = NSView(frame: sheetRect)
+        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 540, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
+        let content = NSView()
         sheet.contentView = content
 
-        let header = NSTextField(labelWithString: "Other Layout Exporter")
-        header.font = .boldSystemFont(ofSize: 18)
-
-        let subtitle = NSTextField(wrappingLabelWithString:
-            "Export or convert any macOS keyboard layout (such as French – PC, Belgian, or your active layout) to have digits by default on the number row.")
+        let header = NSTextField(labelWithString: L10n.exporterTitle)
+        header.font = .systemFont(ofSize: 18, weight: .bold)
+        let subtitle = NSTextField(wrappingLabelWithString: L10n.exporterSubtitle)
         subtitle.font = .systemFont(ofSize: 12)
         subtitle.textColor = .secondaryLabelColor
+        subtitle.isSelectable = false
 
-        // Source Layout Selection
-        let sourceLabel = NSTextField(labelWithString: "Source Keyboard Layout:")
-        sourceLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-
+        // Source, name and icon
         let sourcePopup = NSPopUpButton(frame: .zero, pullsDown: false)
-        sourcePopup.addItem(withTitle: "French – PC (Français - PC)")
-        sourcePopup.addItem(withTitle: "French (Standard Apple)")
-        sourcePopup.addItem(withTitle: "Current System Active Layout")
-        sourcePopup.addItem(withTitle: "Choose .keylayout file...")
-
-        let customFileLabel = NSTextField(wrappingLabelWithString: "No file selected.")
-        customFileLabel.font = .systemFont(ofSize: 11)
-        customFileLabel.textColor = .secondaryLabelColor
-        customFileLabel.isHidden = true
-
-        let browseButton = NSButton(title: "Browse...", target: nil, action: nil)
-        browseButton.bezelStyle = .rounded
-        browseButton.isHidden = true
-
-        let sourceRow = NSStackView(views: [sourcePopup, browseButton])
-        sourceRow.spacing = 8
-        sourceRow.alignment = .centerY
-
-        // Layout Name Field
-        let nameLabel = NSTextField(labelWithString: "Exported Layout Name:")
-        nameLabel.font = .systemFont(ofSize: 12, weight: .semibold)
-
-        let nameField = NSTextField(string: "French – PC Digits")
-        nameField.font = .systemFont(ofSize: 12)
-
+        sourcePopup.addItems(withTitles: L10n.exporterSources)
         sourcePopup.target = self
         sourcePopup.action = #selector(exporterSourceChanged(_:))
 
-        // Options
-        let expUnderscore = NSButton(checkboxWithTitle: "Include _ on key 24 (off: -)", target: nil, action: nil)
-        let expDegree = NSButton(checkboxWithTitle: "Include ° on key 27 (off: ))", target: nil, action: nil)
-        expUnderscore.font = .systemFont(ofSize: 12)
-        expDegree.font = .systemFont(ofSize: 12)
-        expUnderscore.state = toggleUnderscore.state
-        expDegree.state = toggleDegree.state
+        let customFileLabel = NSTextField(labelWithString: L10n.exporterNoFile)
+        style(caption: customFileLabel)
+        customFileLabel.lineBreakMode = .byTruncatingMiddle
+        customFileLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        customFileLabel.isHidden = true
+        let browseButton = NSButton(title: L10n.exporterBrowse, target: nil, action: nil)
+        browseButton.bezelStyle = .rounded
+        browseButton.isHidden = true
 
-        // Associated Icon
-        let iconLabel = NSTextField(labelWithString: "Menu Bar Icon Badge:")
-        iconLabel.font = .systemFont(ofSize: 12, weight: .semibold)
+        let nameField = NSTextField(string: "French – PC Digits")
 
         let expIconPopup = NSPopUpButton(frame: .zero, pullsDown: false)
-        for style in menuBarStyles {
-            let item = NSMenuItem(title: "\(style.title) (\(style.subtitle))", action: nil, keyEquivalent: "")
-            if let url = iconURL(for: style.file),
-               let img = NSImage(contentsOf: url) {
-                let thumb = NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
-                    img.draw(in: rect)
-                    return true
-                }
-                item.image = thumb
+        for (index, style) in menuBarStyles.enumerated() {
+            let item = NSMenuItem(title: iconPopup.item(at: index)?.title ?? style.title, action: nil, keyEquivalent: "")
+            if let url = iconURL(for: style.file), let image = NSImage(contentsOf: url) {
+                item.image = menuPicture(image, size: NSSize(width: 18, height: 18))
             }
             expIconPopup.menu?.addItem(item)
         }
-        expIconPopup.selectItem(at: 7) // Default to FRPC
+        expIconPopup.selectItem(at: baseFlavors[2].defaultIconIndex)
 
-        // Info box
-        let infoBox = NSTextField(wrappingLabelWithString:
-            "✨ Digits Conversion: Swaps number keys (1..0) onto unshifted base and Caps Lock layers. Original symbols (& é \" ' ( - è _ ç à) remain directly accessible with Shift.")
-        infoBox.font = .systemFont(ofSize: 11)
-        infoBox.textColor = .secondaryLabelColor
-        infoBox.preferredMaxLayoutWidth = 460
+        func row(_ title: String, _ controls: [NSView]) -> NSStackView {
+            let label = NSTextField(labelWithString: title)
+            label.widthAnchor.constraint(equalToConstant: 140).isActive = true
+            let row = NSStackView(views: [label] + controls)
+            row.spacing = 10
+            row.distribution = .fill
+            controls[0].setContentHuggingPriority(.defaultLow, for: .horizontal)
+            return row
+        }
+        let expUnderscore = SwitchRow(target: self, action: #selector(exporterOptionChanged))
+        let expDegree = SwitchRow(target: self, action: #selector(exporterOptionChanged))
+        expUnderscore.setText(L10n.underscoreTitle, caption: L10n.underscoreCaption, help: L10n.underscoreHelp)
+        expDegree.setText(L10n.degreeTitle, caption: L10n.degreeCaption, help: L10n.degreeHelp)
+        expUnderscore.state = toggleUnderscore.state
+        expDegree.state = toggleDegree.state
+
+        let form = NSStackView(views: [
+            row(L10n.exporterSourceLabel, [sourcePopup, browseButton]), customFileLabel,
+            row(L10n.exporterNameLabel, [nameField]),
+            row(L10n.menuBarIconLabel, [expIconPopup]),
+        ])
+        let options = NSStackView(views: [expUnderscore, expDegree])
+
+        let infoBox = NSTextField(wrappingLabelWithString: L10n.exporterInfo)
+        style(caption: infoBox)
 
         // Buttons
-        let exportFileButton = NSButton(title: "Save .keylayout...", target: nil, action: nil)
-        exportFileButton.bezelStyle = .rounded
+        let exportFileButton = NSButton(title: L10n.exporterSave, target: nil, action: nil)
+        let installCustomButton = NSButton(title: L10n.installButton, target: nil, action: nil)
+        installCustomButton.keyEquivalent = "\r"
+        let openUkeleleButton = NSButton(title: L10n.exporterOpenUkelele, target: nil, action: nil)
+        openUkeleleButton.isHidden = !FileManager.default.fileExists(atPath: "/Applications/Ukelele.app")
+        let cancelSheetButton = NSButton(title: L10n.exporterClose, target: self, action: #selector(closeSheetAction(_:)))
+        cancelSheetButton.keyEquivalent = "\u{1b}"
+        for button in [exportFileButton, installCustomButton, openUkeleleButton, cancelSheetButton] {
+            button.bezelStyle = .rounded
+            button.controlSize = .large
+        }
+        let bottomRow = NSStackView(views: [cancelSheetButton, NSView(), openUkeleleButton, exportFileButton, installCustomButton])
+        bottomRow.spacing = 10
 
-        let installCustomButton = NSButton(title: "Install to macOS", target: nil, action: nil)
-        installCustomButton.bezelStyle = .rounded
-
-        let ukeleleAppPath = "/Applications/Ukelele.app"
-        let hasUkelele = FileManager.default.fileExists(atPath: ukeleleAppPath)
-        let openUkeleleButton = NSButton(title: "Open in Ukelele", target: nil, action: nil)
-        openUkeleleButton.bezelStyle = .rounded
-        openUkeleleButton.isEnabled = hasUkelele
-
-        let cancelSheetButton = NSButton(title: "Close", target: self, action: #selector(closeSheetAction(_:)))
-        cancelSheetButton.bezelStyle = .rounded
-
-        var actionButtons: [NSView] = [cancelSheetButton]
-        if hasUkelele { actionButtons.insert(openUkeleleButton, at: 0) }
-        actionButtons.insert(exportFileButton, at: 0)
-        actionButtons.insert(installCustomButton, at: 0)
-
-        let bottomStack = NSStackView(views: actionButtons)
-        bottomStack.spacing = 8
-        bottomStack.alignment = .centerY
-
-        let bottomRow = NSStackView(views: [NSView(), bottomStack])
-        bottomRow.orientation = .horizontal
-        bottomRow.distribution = .fill
-        bottomRow.translatesAutoresizingMaskIntoConstraints = false
-
-        let formStack = NSStackView(views: [
-            header, subtitle,
-            makeSeparator(),
-            sourceLabel, sourceRow, customFileLabel,
-            nameLabel, nameField,
-            iconLabel, expIconPopup,
-            expUnderscore, expDegree,
-            infoBox,
-            makeSeparator(),
-            bottomRow
-        ])
-        formStack.orientation = .vertical
-        formStack.alignment = .leading
-        formStack.spacing = 10
-        formStack.edgeInsets = NSEdgeInsets(top: 18, left: 20, bottom: 18, right: 20)
+        let formStack = NSStackView(views: [header, subtitle, CardView(form), CardView(options), infoBox, bottomRow])
+        for (column, spacing) in [(form, CGFloat(10)), (options, CGFloat(14)), (formStack, CGFloat(14))] {
+            column.orientation = .vertical
+            column.alignment = .leading
+            column.spacing = spacing
+            for view in column.arrangedSubviews { view.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true }
+        }
+        formStack.setCustomSpacing(4, after: header)
         formStack.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(formStack)
-
         NSLayoutConstraint.activate([
-            formStack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            formStack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            formStack.topAnchor.constraint(equalTo: content.topAnchor),
-            formStack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            subtitle.widthAnchor.constraint(equalToConstant: 480),
-            nameField.widthAnchor.constraint(equalToConstant: 280),
-            bottomRow.widthAnchor.constraint(equalToConstant: 480),
+            content.widthAnchor.constraint(equalToConstant: 540),
+            formStack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 22),
+            formStack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -22),
+            formStack.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
+            formStack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -18),
         ])
 
         // Generator Closure
@@ -2247,8 +2318,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         objc_setAssociatedObject(sheet, "browseButton", browseButton, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
         objc_setAssociatedObject(sheet, "expIconPopup", expIconPopup, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
 
+        fitHeight(of: sheet)
         window.beginSheet(sheet, completionHandler: nil)
     }
+
+    /// Resizes a window to its content, keeping the top edge in place.
+    func fitHeight(of sheet: NSWindow) {
+        sheet.layoutIfNeeded()
+        guard let fitting = sheet.contentView?.fittingSize else { return }
+        let frame = sheet.frame
+        let size = sheet.frameRect(forContentRect: NSRect(origin: .zero, size: fitting)).size
+        sheet.setFrame(NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height), display: true)
+    }
+
+    /// The switches are read when the layout is generated.
+    @objc func exporterOptionChanged() {}
 
     @objc func exporterSourceChanged(_ sender: NSPopUpButton) {
         guard let sheet = sender.window else { return }
@@ -2260,7 +2344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switch sender.indexOfSelectedItem {
         case 0:
             nameField?.stringValue = "French – PC Digits"
-            expIconPopup?.selectItem(at: 7) // FRPC
+            expIconPopup?.selectItem(at: baseFlavors[2].defaultIconIndex)
             browseButton?.isHidden = true
             customFileLabel?.isHidden = true
         case 1:
@@ -2270,7 +2354,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             customFileLabel?.isHidden = true
         case 2:
             nameField?.stringValue = "Current Layout Digits"
-            expIconPopup?.selectItem(at: 5) // DG
+            expIconPopup?.selectItem(at: menuBarStyles.firstIndex { $0.file == "dg" } ?? 0)
             browseButton?.isHidden = true
             customFileLabel?.isHidden = true
         case 3:
@@ -2280,6 +2364,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         default:
             break
         }
+        fitHeight(of: sheet)
     }
 
     @objc func browseCustomFileAction(_ sender: NSButton) {

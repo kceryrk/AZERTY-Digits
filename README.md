@@ -24,25 +24,31 @@
 ## Screenshots & Preview
 
 <p align="center">
-  <img src="media/installer-preview.png" alt="AZERTY Digits Installer" width="680" /><br>
-  <em><b>AZERTY Digits Installer:</b> Modern Apple-style GUI with live keyboard layout preview, instant country variant picker, dark icon toggle, and one-click install/update.</em>
+  <img src="media/installer-preview.png" alt="AZERTY Digits Installer in dark mode" width="400" />
+  &nbsp;&nbsp;
+  <img src="media/installer-light.png" alt="AZERTY Digits Installer in light mode, in French" width="400" /><br>
+  <em><b>AZERTY Digits Installer:</b> live keyboard and menu bar previews, in dark and light mode, in English and French.</em>
 </p>
 
 <br>
 
 <p align="center">
-  <img src="media/menubar-badge-preview.png" alt="macOS Menu Bar Input Badge" width="340" /><br>
-  <em><b>Menu Bar Integration:</b> Seamless Apple-native badge with transparent cutout letters matching your macOS appearance.</em>
+  <img src="media/badge-designs.png" alt="The 11 Apple-size badges, hollow and filled" width="680" /><br>
+  <em><b>Apple-size badges:</b> 11 designs, hollow or filled.</em>
 </p>
 
 <br>
 
 <p align="center">
-  <img src="media/menubar-icon-styles.png" alt="Menu Bar Badges and Single Letter Styles" width="340" />
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="media/custom-layout-converter.png" alt="Custom Layout Exporter & Converter" width="340" /><br>
-  <em><b>Left:</b> Comprehensive badge choices (1-letter, 2-letter, numeric, or terminal app icon).<br>
-  <b>Right:</b> Built-in Layout Exporter to convert any existing macOS keyboard layout to direct digits.</em>
+  <img src="media/menubar-badge-preview.png" alt="FR12 badge in the macOS menu bar" width="300" /><br>
+  <em><b>In the menu bar:</b> the FR12 badge, as large as Apple's own.</em>
+</p>
+
+<br>
+
+<p align="center">
+  <img src="media/custom-layout-converter.png" alt="Other Layout window" width="400" /><br>
+  <em><b>Other layouts:</b> convert any macOS keyboard layout to direct digits.</em>
 </p>
 
 <br>
@@ -63,10 +69,11 @@
 - **Direct Numbers without Shift**: Type `1 2 3 4 5 6 7 8 9 0` directly. Hold `Shift` for symbols (`& é " ' ( - è _ ç à` on French PC, `& é " ' ( § è ! ç à` on Belgian PC).
 - **Regional Variants**:
   - **macOS**: France (FR), Belgium (BE), Luxembourg (LU), Morocco (MA), Algeria (DZ), and French PC (FRPC).
-  - **Windows 10 / 11 (x64, WOW64 & ARM64)**: French PC AZERTY (`040c`) and Belgian PC AZERTY (`080c`), with optional `°` and `_` swaps.
-- **Native GUI Installers**: Visual live keyboard preview, FR/EN language toggle, Dark & Light mode support, one-click install/update/uninstall, and GitHub update checks.
+  - **Windows 10 / 11 (x64, WOW64 & ARM64)**: French PC AZERTY (`040c`) and Belgian PC AZERTY (`080c`), with optional `°`, `+`, and `_` swaps.
+- **Native GUI Installers**: Live interactive keyboard preview, FR/EN language toggle, Dark & Light mode support, one-click install/update/uninstall, and update popup with What's New. Requires macOS 14+ (Apple silicon or Intel) or Windows 10/11 (x64 / ARM64).
 - **Lock Screen & Login Support**: Works natively on the macOS Login Window (`/Library`) and Windows Lock / Welcome Screen (`.DEFAULT`) to type PINs and passwords without Shift.
-- **Zero Background Resource Usage**: Installs a standard OS-native layout (`.keylayout` on macOS, `kbd*.dll` on Windows) — zero background process, zero CPU or battery drain.
+- **Adaptive Menu Bar Icons & Optional Apple-Size Badge (macOS)**: Native pill badges matching macOS Dark/Light modes, plus an optional helper displaying a full 22×16 pt badge in 11 hollow/filled designs (off by default, ~7.5 MB idle).
+- **Zero Background Resource Usage**: Installs a standard OS-native layout (`.keylayout` on macOS, `kbd*.dll` on Windows) — zero background process, zero CPU or battery drain (without the optional macOS badge helper).
 
 ---
 
@@ -79,10 +86,11 @@
 - **Chiffres directs sans Majuscule** : Tapez directement `1 2 3 4 5 6 7 8 9 0`. Maintenez `Shift` pour les caractères accentués et symboles (`& é " ' ( - è _ ç à` en Français PC, `& é " ' ( § è ! ç à` en Belge PC).
 - **Variantes régionales** :
   - **macOS** : France (FR), Belgique (BE), Luxembourg (LU), Maroc (MA), Algérie (DZ) et Français PC (FRPC).
-  - **Windows 10 / 11 (x64, WOW64 & ARM64)** : Français PC AZERTY (`040c`) et Belge PC AZERTY (`080c`), avec options `°` et `_`.
-- **Installateurs Graphiques Natifs** : Aperçu interactif du clavier en direct, bascule FR/EN, thème clair/sombre, installation/mise à jour/désinstallation en un clic.
-- **Compatible Écran de Verrouillage & Ouverture de Session** : Saisissez votre mot de passe ou code PIN sans Shift dès le démarrage sur macOS et Windows.
-- **100% Natif et Léger** : Utilise les formats natifs du système (`.keylayout` sur macOS, `kbd*.dll` sur Windows) — aucun processus en arrière-plan, aucune consommation de batterie ou de mémoire.
+  - **Windows 10 / 11 (x64, WOW64 & ARM64)** : Français PC AZERTY (`040c`) et Belge PC AZERTY (`080c`), avec options `°`, `+` et `_`.
+- **Installateurs Graphiques Natifs** : Aperçu interactif du clavier en direct, bascule FR/EN, thème clair/sombre, installation/mise à jour/désinstallation en un clic et fenêtre de mise à jour avec nouveautés. Nécessite macOS 14+ (Apple silicon ou Intel) ou Windows 10/11 (x64 / ARM64).
+- **Compatible Écran de Verrouillage & Ouverture de Session** : Saisissez votre mot de passe ou code PIN sans Shift dès le démarrage sur macOS (`/Library`) et Windows (`.DEFAULT`).
+- **Icônes Barre des Menus & Badge Taille Apple (macOS)** : Badges natifs adaptés au mode sombre/clair, plus un assistant facultatif affichant un vrai badge de 22×16 pt en contour ou plein (11 modèles, désactivé par défaut, ~7,5 Mo au repos).
+- **100% Natif et Léger** : Utilise les formats natifs du système (`.keylayout` sur macOS, `kbd*.dll` sur Windows) — aucun processus en arrière-plan, aucune consommation de batterie ou de mémoire (sans l'assistant de badge facultatif sur macOS).
 
 ---
 
@@ -92,9 +100,11 @@
 ### Option 1 : Application Graphique (Recommandé)
 1. Téléchargez la dernière version : [**Télécharger AZERTY Digits (DMG)**](https://github.com/kceryrk/AZERTY-Digits/releases/latest).
 2. Ouvrez le `.dmg` et lancez **AZERTY Digits Installer.app**.
-3. Choisissez votre pays/variante et vos options d'icône, puis cliquez sur **Install**.
+   Si macOS bloque l'ouverture (l'app n'est pas notariée par Apple) : **Réglages Système** > **Confidentialité et sécurité** > **Ouvrir quand même**.
+3. Choisissez votre disposition et votre icône, puis cliquez sur **Installer**.
 4. Activez la disposition dans :
    **Réglages Système** > **Clavier** > **Méthodes de saisie** > **Modifier...** > **+** > **Autres** > **AZERTY Digits**.
+   Avec un badge « Taille Apple », ajoutez aussi **+** > **Français** > **AZERTY Digits (badge)**, puis cliquez sur **Autoriser**.
 
 ### Option 2 : Terminal / Script Shell
 ```bash
